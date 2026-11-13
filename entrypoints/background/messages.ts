@@ -16,7 +16,7 @@ import { fetchMessages, fetchAllMessages, sendMessage, editMessage, createConver
 import { enqueueSend } from './send-queue';
 import { searchTypeahead } from './api/typeahead';
 import { syncConnections } from './sync/connections-sync';
-import { fetchInvitationsRaw, fetchSentInvitationsRaw, respondToInvitation } from './api/relationships';
+import { fetchInvitationsRaw, fetchSentInvitationsRaw, respondToInvitation, sendInvitation } from './api/relationships';
 import { walkSentInvitations } from './sync/sent-invitations';
 import { normalizeInvitations, invitationPaging } from '@/lib/invitation-normalizer';
 import type { Invitation } from '@/types/network';
@@ -391,6 +391,9 @@ export async function handleMessage(msg: BridgeMessage): Promise<BridgeResponse>
       clearDebugLogs();
       await syncConversations();
       return { success: true };
+    }
+    case 'SEND_INVITATION': {
+      return { success: true, data: await sendInvitation(msg.profileUrn, msg.note) };
     }
     case 'FETCH_SENT_INVITATIONS': {
       // Read-only: the user's pending sent requests, fetched on demand and not

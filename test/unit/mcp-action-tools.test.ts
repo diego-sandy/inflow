@@ -74,7 +74,7 @@ afterEach(async () => {
 
 describe('switches', () => {
   it('start with reading on and every action off', async () => {
-    expect(DEFAULT_MCP_PERMISSIONS).toEqual({ read: true, tidy: false, invitations: false, send: false, delete: false });
+    expect(DEFAULT_MCP_PERMISSIONS).toEqual({ read: true, tidy: false, invitations: false, connect: false, send: false, delete: false });
     expect(await getMcpPermissions()).toEqual(DEFAULT_MCP_PERMISSIONS);
   });
 
@@ -87,11 +87,12 @@ describe('switches', () => {
 
   it('every tool sits under exactly one switch, and all are advertised whatever the switches say', () => {
     const all = toolDescriptors().map((t) => t.name);
-    expect(all).toEqual(expect.arrayContaining(['archive_conversations', 'send_message', 'send_draft', 'delete_conversation', 'respond_to_invitation']));
-    const byGroup = (['read', 'tidy', 'invitations', 'send', 'delete'] as const).flatMap((p) => toolDescriptors([p]).map((t) => t.name));
+    expect(all).toEqual(expect.arrayContaining(['archive_conversations', 'send_message', 'send_draft', 'delete_conversation', 'respond_to_invitation', 'send_connection_request']));
+    const byGroup = (['read', 'tidy', 'invitations', 'connect', 'send', 'delete'] as const).flatMap((p) => toolDescriptors([p]).map((t) => t.name));
     expect(byGroup.sort()).toEqual([...all].sort());
     expect(toolDescriptors(['send']).map((t) => t.name).sort()).toEqual(['send_draft', 'send_message']);
     expect(toolDescriptors(['delete']).map((t) => t.name)).toEqual(['delete_conversation']);
+    expect(toolDescriptors(['connect']).map((t) => t.name)).toEqual(['send_connection_request']);
   });
 
   it('an action that is off is refused, says where to turn it on, and touches nothing', async () => {

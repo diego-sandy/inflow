@@ -11,7 +11,7 @@ import { readLocal } from '@/lib/storage';
  * Stored in chrome.storage like the send settings, so the tools see the same
  * value whichever context runs them.
  */
-export type McpPermission = 'read' | 'tidy' | 'invitations' | 'send' | 'delete';
+export type McpPermission = 'read' | 'tidy' | 'invitations' | 'connect' | 'send' | 'delete';
 
 export type McpPermissions = Record<McpPermission, boolean>;
 
@@ -19,6 +19,7 @@ export const DEFAULT_MCP_PERMISSIONS: McpPermissions = {
   read: true,
   tidy: false,
   invitations: false,
+  connect: false,
   send: false,
   delete: false,
 };
@@ -26,6 +27,17 @@ export const DEFAULT_MCP_PERMISSIONS: McpPermissions = {
 /** At most this many messages Claude sends in any rolling hour. */
 export const SEND_LIMIT_PER_HOUR = 15;
 const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * Connection requests Claude may send. LinkedIn publishes no number; the
+ * figure reported everywhere is about 100 a week on a rolling window, and
+ * accounts that send near it get restricted. These stay well under, and count
+ * the requests the user sends from inflow too, since LinkedIn counts them all.
+ */
+export const INVITE_LIMIT_PER_DAY = 15;
+export const INVITE_LIMIT_PER_WEEK = 80;
+const DAY_MS = 24 * HOUR_MS;
+const WEEK_MS = 7 * DAY_MS;
 
 export const MCP_PERMISSION_INFO: { key: McpPermission; label: string; description: string }[] = [
   {
@@ -45,6 +57,11 @@ export const MCP_PERMISSION_INFO: { key: McpPermission; label: string; descripti
     description: 'Accept or ignore connection requests you have received.',
   },
   {
+    key: 'connect',
+    label: 'Send connection requests',
+    description: `Ask people outside your network to connect, with a note if it suits. At most ${INVITE_LIMIT_PER_DAY} a day and ${INVITE_LIMIT_PER_WEEK} a week, counting the ones you send from inflow yourself, well under LinkedIn's own weekly limit.`,
+  },
+  {
     key: 'send',
     label: 'Send messages',
     description: `Reply in a conversation, or send a draft from the Outbox, at most ${SEND_LIMIT_PER_HOUR} an hour. Held drafts stay held: nothing goes to someone who hasn't answered your InMail, or who replied after the draft was written.`,
@@ -58,6 +75,7 @@ export const MCP_PERMISSION_INFO: { key: McpPermission; label: string; descripti
 
 const KEY = 'mcpPermissions';
 const SEND_LOG_KEY = 'mcpSendLog';
+const INVITE_LOG_KEY = 'connectRequestLog';
 
 export async function getMcpPermissions(): Promise<McpPermissions> {
   const stored = (await readLocal<Partial<McpPermissions>>(KEY)) || {};
@@ -111,5 +129,40 @@ export function claimSendSlot(now = Date.now()): Promise<{ ok: true } | { ok: fa
     return { ok: true as const };
   });
   sendChain = run.catch(() => {});
+  return run;
+}
+
+let inviteChain: Promise<unknown> = Promise.resolve();
+
+/**
+ * Count one connection request. The user's own (enforce: false) always go and
+ * are only counted; Claude's (enforce: true) are refused once the day's or the
+ * week's cap is reached, with when the next one frees up. Counted at the
+ * attempt, like messages: a refused request still reached LinkedIn.
+ */
+export function claimInviteSlot(
+  opts: { enforce: boolean },
+  now = Date.now(),
+): Promise<{ ok: true } | { ok: false; nextAt: number; window: 'day' | 'week' }> {
+  const run = inviteChain.then(async () => {
+    const log = ((await readLocal<number[]>(INVITE_LOG_KEY)) || []).filter((t) => now - t < WEEK_MS);
+    if (opts.enforce) {
+      const today = log.filter((t) => now - t < DAY_MS);
+      if (today.length >= INVITE_LIMIT_PER_DAY) {
+        return { ok: false as const, nextAt: Math.min(...today) + DAY_MS, window: 'day' as const };
+      }
+      if (log.length >= INVITE_LIMIT_PER_WEEK) {
+        return { ok: false as const, nextAt: Math.min(...log) + WEEK_MS, window: 'week' as const };
+      }
+    }
+    log.push(now);
+    try {
+      await chrome.storage.local.set({ [INVITE_LOG_KEY]: log });
+    } catch {
+      // Storage unavailable: nothing persists, so nothing can be counted either.
+    }
+    return { ok: true as const };
+  });
+  inviteChain = run.catch(() => {});
   return run;
 }

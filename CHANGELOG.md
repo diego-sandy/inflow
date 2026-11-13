@@ -19,6 +19,13 @@ All notable changes to inflow are documented here. This project follows
   messages (at most 15 an hour), and delete conversations — all off until you
   turn them on. Sending keeps the Outbox's rules: held drafts stay held, and a
   Claude InMail still needs you to confirm the person. AI Chat only reads.
+- **Connection requests** — Connections › Sent › New request (or "Send a
+  connection request" in ⌘K): find someone on LinkedIn, add a note of up to
+  300 characters if you like, and send. People you're already connected to or
+  have already asked are marked and can't be picked; the request shows on the
+  Sent list at once. Claude can send them too once "Send connection requests"
+  is on in Settings › AI › Claude, at most 15 a day and 80 a week, counting
+  the ones you send.
 - **Review queue** — drafts and scheduled messages in a split view: the queue
   on the left, the selected message in full on the right. j/k to move through
   it. Edit in place, schedule, or send; scheduled messages can send

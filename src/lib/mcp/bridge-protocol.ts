@@ -145,6 +145,8 @@ export function activityLabel(name: string, args: Record<string, any> = {}): str
       return 'Claude read your invitations';
     case 'respond_to_invitation':
       return `Claude asked to ${args.action === 'ignore' ? 'ignore' : 'accept'} an invitation`;
+    case 'send_connection_request':
+      return 'Claude asked to send a connection request';
     case 'send_message':
       return 'Claude asked to send a message';
     case 'send_draft':

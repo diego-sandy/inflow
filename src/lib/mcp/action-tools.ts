@@ -6,7 +6,7 @@
  *
  * Sending keeps every rule the Outbox has: held drafts stay held, a Claude
  * InMail whose recipient the user hasn't confirmed stays unsent, and there is
- * an hourly cap on top.
+ * an hourly cap on top. Connection requests have daily and weekly caps.
  */
 import { db } from '@/db/database';
 import { sendBridgeMessage } from '@/lib/bridge';
@@ -14,7 +14,8 @@ import { queueHolds, unansweredInMail } from '@/lib/queue-holds';
 import { awaitsRecipientConfirmation } from '@/lib/scheduled-messages';
 import { getConfirmRecipient } from '@/lib/send-settings';
 import { useUIStore } from '@/store/ui-store';
-import { claimSendSlot, SEND_LIMIT_PER_HOUR } from './permissions';
+import { claimSendSlot, INVITE_LIMIT_PER_DAY, INVITE_LIMIT_PER_WEEK, SEND_LIMIT_PER_HOUR } from './permissions';
+import { CONNECT_NOTE_MAX, sendConnectionRequest } from '@/lib/connection-requests';
 import { deleteConversation, tidyConversation, type TidyAction } from './conversation-actions';
 import type { McpTool } from './tools';
 
@@ -166,6 +167,26 @@ export const ACTION_TOOLS: McpTool[] = [
       if (!res?.success) throw new Error(res?.error || `LinkedIn would not ${action} it`);
       logActivity(`Claude ${action === 'accept' ? 'accepted' : 'ignored'} ${inv.name}'s invitation`);
       return { done: true, action, name: inv.name };
+    },
+  },
+  {
+    name: 'send_connection_request',
+    permission: 'connect',
+    description: `Send a connection request, as the user, to someone they are not connected to, with an optional note. This really sends, with no review step and no undo, so only ask people the user asked you to or approved. Get the profileUrn from find_person and check the headline first: names repeat. Refused if they are already a connection or a request to them is pending. The note is at most ${CONNECT_NOTE_MAX} characters; LinkedIn may refuse a note from a free account, which gets fewer and shorter ones. At most ${INVITE_LIMIT_PER_DAY} a day and ${INVITE_LIMIT_PER_WEEK} a week, counting the ones the user sends from inflow. Needs the user's "Send connection requests" permission.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        profileUrn: { type: 'string', description: 'The person\'s profileUrn (urn:li:fsd_profile:…) from find_person.' },
+        note: { type: 'string', description: `Optional note, at most ${CONNECT_NOTE_MAX} characters.` },
+      },
+      required: ['profileUrn'],
+      additionalProperties: false,
+    },
+    handler: async ({ profileUrn, note }) => {
+      const inv = await sendConnectionRequest({ profileUrn: String(profileUrn || '') }, String(note || ''), { byClaude: true });
+      const who = inv.name || 'someone';
+      logActivity(`Claude sent a connection request to ${who}`);
+      return { sent: true, invitationId: inv.id, to: inv.name || undefined, withNote: !!inv.message };
     },
   },
   {

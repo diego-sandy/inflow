@@ -117,6 +117,9 @@ export function CommandPalette({ conversations, composeRef }: CommandPaletteProp
     openClaudePermissions: () => {
       useUIStore.getState().openSettings('claude');
     },
+    openConnectRequest: () => {
+      useUIStore.getState().openConnectRequest();
+    },
     openSettings: () => {
       useUIStore.getState().openSettings();
     },

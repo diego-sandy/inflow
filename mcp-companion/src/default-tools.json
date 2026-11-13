@@ -295,7 +295,7 @@
   },
   {
     "name": "find_person",
-    "description": "Look up someone on LinkedIn by name, INCLUDING people the user is not connected to, and get the profileUrn that create_draft needs to draft an InMail. Names repeat, so check the headline against what you already know about the person before using a result. You may pass a /in/<slug> as publicId, but LinkedIn often omits that field, in which case the filter is skipped and the response says so. Each result says whether that person is already a connection: if they are, messaging them is free and create_draft takes no subject; if they are not, a draft to them is a Premium InMail, and create_draft will also need their profile URL and name, which this tool cannot give you — LinkedIn omits the slug here, so take the URL from the record you found them in or ask the user. This searches LinkedIn live rather than the local database.",
+    "description": "Look up someone on LinkedIn by name, INCLUDING people the user is not connected to, and get the profileUrn that create_draft needs to draft an InMail. Names repeat, so check the headline against what you already know about the person before using a result. You may pass a /in/<slug> as publicId, but LinkedIn often omits that field, in which case the filter is skipped and the response says so. Each result says whether that person is already a connection: if they are, messaging them is free and create_draft takes no subject; if they are not, a draft to them is a Premium InMail, and create_draft will also need their profile URL and name, which this tool cannot give you — LinkedIn omits the slug here, so take the URL from the record you found them in or ask the user. To ask someone to connect instead, pass their profileUrn to send_connection_request. This searches LinkedIn live rather than the local database.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -553,6 +553,27 @@
       "required": [
         "invitationId",
         "action"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "send_connection_request",
+    "description": "Send a connection request, as the user, to someone they are not connected to, with an optional note. This really sends, with no review step and no undo, so only ask people the user asked you to or approved. Get the profileUrn from find_person and check the headline first: names repeat. Refused if they are already a connection or a request to them is pending. The note is at most 300 characters; LinkedIn may refuse a note from a free account, which gets fewer and shorter ones. At most 15 a day and 80 a week, counting the ones the user sends from inflow. Needs the user's \"Send connection requests\" permission.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "profileUrn": {
+          "type": "string",
+          "description": "The person's profileUrn (urn:li:fsd_profile:…) from find_person."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note, at most 300 characters."
+        }
+      },
+      "required": [
+        "profileUrn"
       ],
       "additionalProperties": false
     }

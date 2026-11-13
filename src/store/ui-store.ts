@@ -135,6 +135,11 @@ interface UIState {
   /** Pending sent invitations, once loaded (the list is fetched on demand). */
   sentInvitationsCount: number | null;
   setSentInvitationsCount: (n: number | null) => void;
+  /** The new connection request form, open beside Connections › Sent. */
+  connectRequestOpen: boolean;
+  /** Go to Connections › Sent with the new request form open. */
+  openConnectRequest: () => void;
+  closeConnectRequest: () => void;
   /** The queued message open in Messages › Drafts / Scheduled. */
   selectedQueueId: string | null;
   setSelectedQueueId: (id: string | null) => void;
@@ -402,7 +407,8 @@ export const useUIStore = create<UIState>((set, get) => ({
     try {
       localStorage.setItem('inflow-section', section);
     } catch {}
-    // Leaving a section closes the composer so it can't linger over the new view.
+    // Leaving a section closes the composer (and the connection request form)
+    // so it can't linger over the new view.
     // Record the prior section for the back/forward arrows (fresh nav clears forward).
     if (cur === section) {
       set({ activeSection: section, composeNewActive: false });
@@ -410,6 +416,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       set({
         activeSection: section,
         composeNewActive: false,
+        connectRequestOpen: false,
         sectionHistory: [...get().sectionHistory, cur].slice(-50),
         sectionForward: [],
       });
@@ -482,6 +489,12 @@ export const useUIStore = create<UIState>((set, get) => ({
     }),
   setMcpKeys: (keys) => set({ mcpKeys: keys }),
   setSentInvitationsCount: (n) => set({ sentInvitationsCount: n }),
+  connectRequestOpen: false,
+  openConnectRequest: () => {
+    get().setActiveSection('sentInvitations');
+    set({ connectRequestOpen: true });
+  },
+  closeConnectRequest: () => set({ connectRequestOpen: false }),
   setSelectedQueueId: (id) => set({ selectedQueueId: id }),
   setAIKeyIssue: (provider, issue) =>
     set((s) => {

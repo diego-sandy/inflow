@@ -39,6 +39,7 @@ export function buildCommands(actions: {
   openWhatsNew: () => void;
   openAISetup: () => void;
   openClaudePermissions: () => void;
+  openConnectRequest: () => void;
   runSetup: () => void;
   toggleDemoMode: () => void;
   isDemoActive: boolean;
@@ -87,6 +88,7 @@ export function buildCommands(actions: {
     ...(actions.currentTheme !== 'purple' ? [{ id: 'theme-purple', label: 'Switch to Purple theme', shortcut: '', action: actions.setThemePurple }] : []),
     { id: 'ai-setup', label: 'Set up AI features', shortcut: '', action: actions.openAISetup },
     { id: 'claude-permissions', label: 'Claude permissions', shortcut: '', action: actions.openClaudePermissions },
+    { id: 'connect-request', label: 'Send a connection request', shortcut: '', action: actions.openConnectRequest },
     { id: 'run-setup', label: 'Run setup again', shortcut: '', action: actions.runSetup },
     {
       id: 'ai-suggestions',

@@ -326,6 +326,8 @@ export async function handleDemoBridgeMessage(msg: BridgeMessage): Promise<Bridg
       // useRemoteSearch reads data.conversationIds / data.nextCursor.
       return { success: true, data: { conversationIds: [], nextCursor: null } };
 
+    case 'SEND_INVITATION':
+      return { success: true, data: { invitationId: `demo-${Date.now()}`, invitee: { name: '', headline: '', publicId: '', pictureUrl: '' } } };
     case 'TYPEAHEAD_SEARCH':
       // searchTypeahead callers expect an array of results.
       return { success: true, data: [] };

@@ -46,6 +46,8 @@ export type BridgeMessage =
   // The user's pending sent connection requests. Read-only.
   | { type: 'FETCH_SENT_INVITATIONS' }
   | { type: 'RESPOND_INVITATION'; invitationId: string; sharedSecret: string; action: 'accept' | 'ignore' }
+  // Send a connection request, with an optional note. Really sends; never retried.
+  | { type: 'SEND_INVITATION'; profileUrn: string; note?: string }
   | { type: 'CHECK_FOR_UPDATE' };
 
 export type BridgeResponse = {

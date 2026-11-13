@@ -6,6 +6,7 @@ import { useResizablePane } from '@/hooks/useResizablePane';
 import { useUIStore } from '@/store/ui-store';
 import { connectionProfileUrl } from '@/components/connections/connection-format';
 import { useSentInvitations } from '@/hooks/useSentInvitations';
+import { NewConnectionRequest } from './NewConnectionRequest';
 import type { Invitation, SentInvitation } from '@/types/network';
 
 function mutualLine(inv: Invitation): string | null {
@@ -87,7 +88,7 @@ function ProfileRow({ inv, selected, onSelect }: { inv: Invitation; selected: bo
   );
 }
 
-/** A request the user sent: who, their headline, when. Read-only, no actions. */
+/** A request the user sent: who, their headline, when. No actions yet (withdrawing isn't wired up). */
 function SentRow({ inv, selected, onSelect }: { inv: SentInvitation; selected: boolean; onSelect: () => void }) {
   const name = inv.name || 'LinkedIn Member';
   const openProfile = (e: React.MouseEvent) => {
@@ -126,9 +127,9 @@ function SentRow({ inv, selected, onSelect }: { inv: SentInvitation; selected: b
 type Mode = 'received' | 'sent';
 
 /**
- * Invitations — Received (with Accept / Ignore) or Sent (read-only), as a list
- * of profiles beside a resizable pane with the selected request's note. Which
- * one is chosen in the side panel (Connections › Received / Sent).
+ * Invitations — Received (with Accept / Ignore) or Sent (with New request), as
+ * a list of profiles beside a resizable pane with the selected request's note.
+ * Which one is chosen in the side panel (Connections › Received / Sent).
  */
 export function InvitationsView({ mode = 'received' }: { mode?: Mode }) {
   const received = useInvitations();
@@ -178,6 +179,8 @@ export function InvitationsView({ mode = 'received' }: { mode?: Mode }) {
   const error = isSent ? sent.error : receivedError;
   const refresh = isSent ? sent.refresh : refreshReceived;
   const count = isSent ? (sent.loaded ? sent.invitations.length : 0) : invitations.length;
+  const composing = useUIStore((s) => s.connectRequestOpen) && isSent;
+  const closeComposer = () => useUIStore.getState().closeConnectRequest();
 
   return (
     <div ref={containerRef} className="flex h-full min-w-0 flex-1">
@@ -190,6 +193,15 @@ export function InvitationsView({ mode = 'received' }: { mode?: Mode }) {
           )}
           {syncing && <span className="h-2.5 w-2.5 animate-spin rounded-full border-2 border-fg-muted border-t-transparent" title="Refreshing" />}
           <span className="flex-1" />
+          {isSent && (
+            <button
+              onClick={() => useUIStore.getState().openConnectRequest()}
+              disabled={composing}
+              className="rounded-md bg-blue-500/15 px-2.5 py-1 text-xs font-semibold text-blue-700 ring-1 ring-inset ring-blue-500/30 transition-colors hover:bg-blue-500/25 disabled:opacity-50 dark:text-blue-300"
+            >
+              New request
+            </button>
+          )}
           <button
             onClick={() => void refresh()}
             disabled={syncing}
@@ -241,8 +253,18 @@ export function InvitationsView({ mode = 'received' }: { mode?: Mode }) {
         <div className={`absolute inset-y-0 left-1/2 w-px -translate-x-1/2 transition-colors ${isDragging ? 'bg-blue-500' : 'bg-edge group-hover:bg-blue-500/60'}`} />
       </div>
 
-      {/* Right: the selected request's note — fills whatever's left of the list */}
-      {isSent ? (
+      {/* Right: the selected request's note — fills whatever's left of the list —
+          or, on Sent, the form for a new request. */}
+      {composing ? (
+        <NewConnectionRequest
+          onCancel={closeComposer}
+          onSent={(inv) => {
+            closeComposer();
+            setSelectedSentId(inv.id);
+            useUIStore.getState().showToast({ message: `Connection request sent to ${inv.name || 'them'}` });
+          }}
+        />
+      ) : isSent ? (
       <div className="flex h-full min-w-0 flex-1 flex-col">
         <div className="flex items-center border-b border-edge px-5 py-2.5">
           <h3 className="truncate text-sm font-semibold text-fg-strong">

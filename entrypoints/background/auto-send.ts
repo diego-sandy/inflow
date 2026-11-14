@@ -4,6 +4,7 @@ import { getAutoSendScheduled, getConfirmRecipient } from '@/lib/send-settings';
 import { awaitsRecipientConfirmation, dueMessages, isTooLateToAutoSend } from '@/lib/scheduled-messages';
 import { queueHolds } from '@/lib/queue-holds';
 import { createConversation, sendMessage } from './api/messages';
+import { isSignedOut, NotSignedInError } from './auth/signed-out';
 
 const ALARM_NAME = 'auto-send-scheduled';
 const CHECK_INTERVAL_MINUTES = 1;
@@ -34,6 +35,10 @@ const CHECK_INTERVAL_MINUTES = 1;
  */
 export async function runAutoSendTick(now = Date.now()): Promise<void> {
   if (!db) return; // unauthenticated — no DB yet; a later tick retries
+  // Signed out: a send can only be refused, and a refusal would mark the
+  // message failed. Leave it scheduled; once signed in again the next tick
+  // sends it, or, if it is too late by then, the Outbox shows it ready.
+  if (isSignedOut()) return;
   if (!(await getAutoSendScheduled())) return;
 
   const confirmRecipient = await getConfirmRecipient();
@@ -85,6 +90,14 @@ export async function runAutoSendTick(now = Date.now()): Promise<void> {
       });
       debugLog('info', `[AUTO-SEND] sent ${msg.id.slice(0, 8)} to ${msg.recipientName}`);
     } catch (e: any) {
+      // The session ended under this send (LinkedIn refused it and /me
+      // confirmed): nothing went out, so it goes back to waiting, and so does
+      // everything after it.
+      if (e instanceof NotSignedInError || isSignedOut()) {
+        await db.scheduledMessages.update(msg.id, { status: 'scheduled', updatedAt: Date.now() });
+        debugLog('warn', `[AUTO-SEND] ${msg.id.slice(0, 8)} waits — signed out of LinkedIn`);
+        return;
+      }
       // Back to 'failed', not 'scheduled': a retry loop would keep hitting
       // LinkedIn unattended, which is exactly what should not happen here.
       await db.scheduledMessages.update(msg.id, {

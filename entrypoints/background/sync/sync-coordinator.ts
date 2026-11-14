@@ -5,6 +5,7 @@ import { backfillBatch, recoverStuckItems } from './sync-backfill';
 import { sweepDeletedConversations } from './sweep-deleted';
 import { isRealtimeConnected } from '../realtime/sse-client';
 import { drainActionQueue } from '../action-queue';
+import { isSignedOut } from '../auth/signed-out';
 import { debugLog } from '@/lib/debug-log';
 import { networkErrorLevel } from '@/lib/transient-error';
 import { db, getDbGeneration, type SyncState } from '@/db/database';
@@ -124,6 +125,9 @@ let _tickRunning = false;
 let _recoveredGeneration = -1;
 async function onSyncTick(): Promise<void> {
   if (!db) return; // unauthenticated — no DB open yet; a later alarm tick retries once it is
+  // Signed out: every request would be refused. The alarm keeps firing, so the
+  // first tick after signing in again picks up.
+  if (isSignedOut()) return;
   if (_tickRunning) return; // a previous tick is still running — don't overlap on the next alarm
   _tickRunning = true;
   try {

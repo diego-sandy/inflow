@@ -69,6 +69,9 @@ function createChromeMock() {
       // Whether the extension is pinned to the toolbar (setup wizard, Pin step).
       getUserSettings: vi.fn().mockResolvedValue({ isOnToolbar: false }),
       setBadgeBackgroundColor: vi.fn(),
+      // Toolbar tooltip (the signed-out badge sets it, and puts the old one back).
+      setTitle: vi.fn(),
+      getTitle: vi.fn().mockResolvedValue('inflow'),
       onClicked: {
         addListener: vi.fn(),
       },

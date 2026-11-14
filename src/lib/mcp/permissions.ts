@@ -106,6 +106,10 @@ export function permissionRefusal(key: McpPermission): string {
   return `The user hasn't allowed this: "${label}" is off in inflow's Settings › AI › Claude. Tell the user; only they can turn it on.`;
 }
 
+/** Why an action was refused while LinkedIn has signed the user out. */
+export const SIGNED_OUT_REFUSAL =
+  "LinkedIn has signed the user out, so inflow can't act on LinkedIn until they sign in again on linkedin.com. Reading their saved messages and connections still works. Tell the user; only they can sign in.";
+
 // One claim at a time, or two sends in the same tick both see 14 and both go.
 let sendChain: Promise<unknown> = Promise.resolve();
 

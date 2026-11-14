@@ -1,6 +1,7 @@
 /**
- * Regression (with 158), the wiring: voyagerFetch starts the session re-check on a
- * 401 or 403 from LinkedIn (and only then), without holding up the caller.
+ * Regression (with 158), the wiring: voyagerFetch runs the session re-check on a
+ * 401 or 403 from LinkedIn (and only then). The caller waits for it, and gets
+ * the refusal back when the session turned out fine (161 covers the other way).
  */
 const recheckAfterAuthRejection = vi.fn().mockResolvedValue(undefined);
 vi.mock('../../entrypoints/background/auth/session', () => ({

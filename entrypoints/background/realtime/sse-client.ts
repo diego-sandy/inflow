@@ -10,6 +10,7 @@
 
 import { realtimeFetch } from '../api/client';
 import { getMemberUrn } from '../auth/session';
+import { isSignedOut } from '../auth/signed-out';
 import { debugLog } from '@/lib/debug-log';
 import { networkErrorLevel } from '@/lib/transient-error';
 import { handleRealtimeEvent } from './event-handler';
@@ -79,6 +80,11 @@ export function isRealtimeConnected(): boolean {
  * Non-blocking — handles its own errors and reconnection.
  */
 export function startRealtime(): void {
+  // Signed out: it can only be refused. Signing in again starts it.
+  if (isSignedOut()) {
+    debugLog('info', '[SSE] Not starting — signed out of LinkedIn');
+    return;
+  }
   debugLog('info', '[SSE] Starting background realtime connection');
   connect().catch((err) => {
     debugLog(networkErrorLevel(err), `[SSE] Initial connection failed: ${err}`);
@@ -325,6 +331,11 @@ function stopHeartbeat(): void {
 
 function scheduleReconnect(): void {
   if (reconnectTimer) return;
+  // No retrying into a signed-out session; signing in again restarts it.
+  if (isSignedOut()) {
+    debugLog('info', '[SSE] Not reconnecting — signed out of LinkedIn');
+    return;
+  }
 
   reconnectAttempts++;
 

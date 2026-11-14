@@ -22,6 +22,7 @@ import { sendMessage, editMessage, reactWithEmoji, recallMessage } from './api/m
 import { enqueueSend } from './send-queue';
 import { recordMarkRead, recordMutation } from './realtime/mark-read-suppression';
 import { debugLog } from '@/lib/debug-log';
+import { isSignedOut, NotSignedInError } from './auth/signed-out';
 import { db, getDbGeneration, TOMBSTONE_TTL_MS } from '@/db/database';
 import type { PendingAction } from '@/db/database';
 
@@ -135,6 +136,9 @@ async function cleanupStaleActions(): Promise<void> {
  * Idempotent — safe to call concurrently (second call is a no-op).
  */
 export async function drainActionQueue(): Promise<void> {
+  // Signed out: replays would be refused and rolled back. They stay queued,
+  // and signing in again drains them.
+  if (isSignedOut()) return;
   if (draining) return;
   draining = true;
 
@@ -182,6 +186,13 @@ export async function drainActionQueue(): Promise<void> {
           debugLog('warn', `[ACTION-QUEUE] Post-replay bookkeeping failed for ${action.type} (${action.conversationId}): ${err}`);
           await db.pendingActions.update(action.id, { status: 'confirmed' }).catch(() => {});
           continue;
+        }
+
+        // Signed out mid-drain: nothing was done, so leave this and the rest
+        // queued for when the user signs in again.
+        if (err instanceof NotSignedInError || isSignedOut()) {
+          debugLog('info', '[ACTION-QUEUE] Signed out of LinkedIn — pausing drain');
+          break;
         }
 
         // If offline again, stop draining — leave remaining as queued

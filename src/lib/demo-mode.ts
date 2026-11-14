@@ -294,6 +294,9 @@ export async function handleDemoBridgeMessage(msg: BridgeMessage): Promise<Bridg
         },
       };
 
+    case 'GET_SESSION_STATE':
+      return { success: true, data: { signedOut: false } };
+
     case 'GET_SSE_STATUS':
       return {
         success: true,

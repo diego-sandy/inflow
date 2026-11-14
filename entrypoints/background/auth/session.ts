@@ -3,6 +3,7 @@ import { getLinkedInCookies } from './cookies';
 import { switchDatabase, memberIdFromUrn } from '@/db/database';
 import { debugLog } from '@/lib/debug-log';
 import { isTransientHttpStatus, isTransientNetworkError } from '@/lib/transient-error';
+import { NotSignedInError, setSignedOut } from './signed-out';
 
 export interface Session {
   authenticated: boolean;
@@ -90,6 +91,9 @@ export async function getSession(): Promise<Session> {
         debugLog('warn', `[SESSION] /me answered ${res.status} — keeping the last session`);
         return (cachedSession ?? lastGoodSession)!;
       }
+      // A refusal is LinkedIn saying there is no session. A rate limit or
+      // server error with nothing cached to fall back on says nothing either way.
+      if (!isTransientHttpStatus(res.status)) setSignedOut(true);
       return { authenticated: false };
     }
 
@@ -109,6 +113,7 @@ export async function getSession(): Promise<Session> {
       // session — report unauthenticated so callers retry instead of showing an
       // empty inbox for the full 30s TTL.
       debugLog('warn', '[SESSION] /me returned no MiniProfile — treating as unauthenticated');
+      setSignedOut(true);
       return { authenticated: false };
     }
 
@@ -151,6 +156,9 @@ export async function getSession(): Promise<Session> {
     cachedSession = session;
     cachedSessionAt = Date.now();
     lastGoodSession = session;
+    // After the cache is filled, so anything resuming on this reads it instead
+    // of asking /me again.
+    setSignedOut(false);
     return session;
   } catch (err: any) {
     // Network errors (fetch failed, DNS, timeout) should NOT be treated as
@@ -165,6 +173,8 @@ export async function getSession(): Promise<Session> {
       // If we have a cached session, return it rather than losing auth state
       if (cachedSession ?? lastGoodSession) return (cachedSession ?? lastGoodSession)!;
     }
+    // No li_at cookie at all: signed out without LinkedIn needing to say so.
+    if (err instanceof NotSignedInError) setSignedOut(true);
     return { authenticated: false };
   }
 }
@@ -172,34 +182,43 @@ export async function getSession(): Promise<Session> {
 /** At most one re-check this often, however many requests LinkedIn refuses. */
 export const AUTH_RECHECK_MS = 30_000;
 let lastRecheckAt = 0;
-let recheckInFlight = false;
+let recheckInFlight: Promise<void> | null = null;
 
 /**
  * LinkedIn refused a request as unauthorized. That can mean the session ended
  * on LinkedIn's side while the cookie stayed (expiry, a password change, a
  * security check), which the cookie watcher can't see; or just one forbidden
  * action. Ask /me which, and if signed out, tell the open tabs so they show
- * the sign-in screen instead of failing quietly.
+ * the sign-in screen instead of failing quietly. getSession sets the
+ * signed-out flag itself, which pauses the background (./signed-out).
+ *
+ * A caller arriving while a check runs waits for that same check, so it can
+ * tell afterwards (isSignedOut) whether its own refusal meant signed out.
  */
-export async function recheckAfterAuthRejection(now = Date.now()): Promise<void> {
-  // /me's own 401 lands here too: the in-flight flag keeps that from looping.
-  if (recheckInFlight || now - lastRecheckAt < AUTH_RECHECK_MS) return;
-  recheckInFlight = true;
+export function recheckAfterAuthRejection(now = Date.now()): Promise<void> {
+  if (recheckInFlight) return recheckInFlight;
+  if (now - lastRecheckAt < AUTH_RECHECK_MS) return Promise.resolve();
   lastRecheckAt = now;
-  try {
-    invalidateSessionCache();
-    const session = await getSession();
-    if (!session.authenticated) {
-      debugLog('warn', '[SESSION] LinkedIn session ended — telling the app');
-      chrome.runtime.sendMessage({ type: 'AUTH_LOST' }).catch(() => {});
+  recheckInFlight = (async () => {
+    // Yield first, so recheckInFlight is set before getSession runs: a refusal
+    // inside it that re-enters here then joins this check instead of starting one.
+    await Promise.resolve();
+    try {
+      invalidateSessionCache();
+      const session = await getSession();
+      if (!session.authenticated) {
+        debugLog('warn', '[SESSION] LinkedIn session ended — telling the app');
+        chrome.runtime.sendMessage({ type: 'AUTH_LOST' }).catch(() => {});
+      }
+    } finally {
+      recheckInFlight = null;
     }
-  } finally {
-    recheckInFlight = false;
-  }
+  })();
+  return recheckInFlight;
 }
 
 /** For tests. */
 export function resetAuthRecheck(): void {
   lastRecheckAt = 0;
-  recheckInFlight = false;
+  recheckInFlight = null;
 }

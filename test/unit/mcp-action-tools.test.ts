@@ -6,8 +6,12 @@
 import Dexie from 'dexie';
 
 const sendBridgeMessage = vi.fn();
+// The "signed out of LinkedIn?" question callConnectorTool asks before any
+// action, kept apart so the counts below stay about LinkedIn actions.
+const sessionState = vi.fn(async () => ({ success: true, data: { signedOut: false } }));
 vi.mock('@/lib/bridge', () => ({
-  sendBridgeMessage: (...args: any[]) => sendBridgeMessage(...args),
+  sendBridgeMessage: (...args: any[]) =>
+    args[0]?.type === 'GET_SESSION_STATE' ? sessionState() : sendBridgeMessage(...args),
 }));
 
 import { switchDatabase, db } from '@/db/database';
@@ -57,6 +61,8 @@ async function allow(...keys: McpPermission[]) {
 }
 
 beforeEach(async () => {
+  sessionState.mockClear();
+  sessionState.mockResolvedValue({ success: true, data: { signedOut: false } });
   sendBridgeMessage.mockReset();
   sendBridgeMessage.mockResolvedValue({ success: true });
   await switchDatabase('MEMBER_MCP_ACTIONS');
@@ -117,6 +123,33 @@ describe('switches', () => {
     await db!.conversations.add(c);
     await expect(callTool('send_message', { conversationId: c.id, body: 'hi' }, ['read'])).rejects.toThrow(/Unknown tool/);
     expect(sendBridgeMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('signed out of LinkedIn', () => {
+  beforeEach(() => sessionState.mockResolvedValue({ success: true, data: { signedOut: true } }));
+
+  it('refuses an allowed action, says to sign in, and spends no send slot', async () => {
+    await allow('send', 'tidy');
+    await db!.conversations.add(conv({ id: 'c1' }));
+    await expect(callConnectorTool('send_message', { conversationId: 'c1', body: 'Hi' })).rejects.toThrow(
+      /signed the user out.*sign in again/,
+    );
+    await expect(callConnectorTool('archive_conversations', { conversationIds: ['c1'] })).rejects.toThrow(/signed the user out/);
+    expect(sendBridgeMessage).not.toHaveBeenCalled();
+    expect((await chrome.storage.local.get('mcpSendLog')).mcpSendLog ?? []).toHaveLength(0);
+    expect(useUIStore.getState().mcpActivity[0].text).toMatch(/LinkedIn signed you out/);
+  });
+
+  it('still answers from saved data', async () => {
+    await db!.conversations.add(conv({ id: 'c1' }));
+    const res: any = await callConnectorTool('list_conversations', {});
+    expect(JSON.stringify(res)).toContain('c1');
+    expect(sessionState).not.toHaveBeenCalled();
+  });
+
+  it('an off switch still says so first: signing in would not help', async () => {
+    await expect(callConnectorTool('archive_conversations', { conversationIds: ['c1'] })).rejects.toThrow(/Tidy the inbox/);
   });
 });
 

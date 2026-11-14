@@ -20,7 +20,7 @@ import { getConfirmRecipient } from '@/lib/send-settings';
 import { queueHolds, unansweredInMail } from '@/lib/queue-holds';
 import { isValidProfileUrn } from '@/lib/voyager-normalizer';
 import { useUIStore } from '@/store/ui-store';
-import { getMcpPermissions, permissionLabel, permissionRefusal, type McpPermission } from './permissions';
+import { getMcpPermissions, permissionLabel, permissionRefusal, SIGNED_OUT_REFUSAL, type McpPermission } from './permissions';
 import { ACTION_TOOLS } from './action-tools';
 import type { Connection } from '@/types/connection';
 import type { Conversation } from '@/types/conversation';
@@ -894,6 +894,16 @@ export async function callTool(
 }
 
 /** Run a tool for the MCP connector: only if the user's switch for it is on. */
+/** Asks the background, which knows without contacting LinkedIn. Unknown counts as signed in. */
+async function signedOutOfLinkedIn(): Promise<boolean> {
+  try {
+    const res = await sendBridgeMessage({ type: 'GET_SESSION_STATE' });
+    return !!(res?.success && res.data?.signedOut);
+  } catch {
+    return false;
+  }
+}
+
 export async function callConnectorTool(name: string, args: Record<string, any> = {}): Promise<unknown> {
   const tool = BY_NAME.get(name);
   if (!tool) throw new Error(`Unknown tool: ${name}`);
@@ -902,6 +912,12 @@ export async function callConnectorTool(name: string, args: Record<string, any> 
     // Said in the activity log too, so the user sees what Claude was stopped from.
     useUIStore.getState().pushMcpActivity(`Blocked ${name}: ${permissionLabel(tool.permission)} is off in Settings`);
     throw new Error(permissionRefusal(tool.permission));
+  }
+  // Every action reaches LinkedIn, and while signed out it can only be refused,
+  // after spending a slot of the send or invite cap. Reads work from saved data.
+  if (tool.permission !== 'read' && (await signedOutOfLinkedIn())) {
+    useUIStore.getState().pushMcpActivity(`Blocked ${name}: LinkedIn signed you out`);
+    throw new Error(SIGNED_OUT_REFUSAL);
   }
   return tool.handler(args || {});
 }

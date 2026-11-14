@@ -7,6 +7,8 @@ export interface BridgeAttachment {
 
 export type BridgeMessage =
   | { type: 'CHECK_AUTH' }
+  /** Whether the background is paused because LinkedIn signed the user out. Never contacts LinkedIn. */
+  | { type: 'GET_SESSION_STATE' }
   | { type: 'SYNC_CONVERSATIONS' }
   | { type: 'SYNC_CATEGORY'; category: string }
   | { type: 'FETCH_MESSAGES'; conversationId: string }

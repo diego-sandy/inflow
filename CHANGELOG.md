@@ -83,6 +83,12 @@ All notable changes to inflow are documented here. This project follows
   now notices on the next refused request and shows the sign-in screen,
   instead of quietly failing behind your saved messages. A LinkedIn hiccup
   during that check isn't taken for a sign-out.
+- **Waits while you're signed out** — while LinkedIn has you signed out,
+  inflow stops contacting it: no syncing, no live connection, and scheduled
+  messages wait instead of being marked failed. Actions taken offline stay
+  queued, and Claude is told to ask you to sign in, though it can still read
+  your saved messages. The toolbar icon shows a red "!". Sign in on
+  linkedin.com and everything picks up again.
 - **Open conversation lands on the right tab** — from a contact in
   Connections, or a reply link in the Outbox, it now opens the conversation in
   the tab it lives in (Primary, Other, Archive…), instead of the top

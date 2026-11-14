@@ -22,6 +22,7 @@ import { normalizeInvitations, invitationPaging } from '@/lib/invitation-normali
 import type { Invitation } from '@/types/network';
 import type { Profile } from '@/types/profile';
 import { getSession, getMemberUrn } from './auth/session';
+import { isSignedOut } from './auth/signed-out';
 import { syncConversations, syncCategory } from './sync/sync-engine';
 import { burstDiscover, toggleSyncPause, broadcastProgress } from './sync/sync-coordinator';
 
@@ -80,7 +81,7 @@ export function setupMessageRouter() {
 export async function handleMessage(msg: BridgeMessage): Promise<BridgeResponse> {
   // CHECK_AUTH must work before DB init (AuthGate calls it to determine the account).
   // All other handlers wait for the DB to be pointed at the correct account.
-  if (msg.type !== 'CHECK_AUTH' && msg.type !== 'GET_DEBUG_LOGS' && msg.type !== 'GET_SSE_STATUS') {
+  if (msg.type !== 'CHECK_AUTH' && msg.type !== 'GET_DEBUG_LOGS' && msg.type !== 'GET_SSE_STATUS' && msg.type !== 'GET_SESSION_STATE') {
     await dbReady;
     // dbReady can resolve while unauthenticated (no account → DB never opened).
     // Bail with a clean error instead of dereferencing a null db in the handlers.
@@ -96,6 +97,9 @@ export async function handleMessage(msg: BridgeMessage): Promise<BridgeResponse>
     }
     case 'GET_SSE_STATUS': {
       return { success: true, data: getSSEStatus() };
+    }
+    case 'GET_SESSION_STATE': {
+      return { success: true, data: { signedOut: isSignedOut() } };
     }
     case 'SYNC_CONVERSATIONS': {
       await syncConversations();

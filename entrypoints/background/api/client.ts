@@ -2,6 +2,7 @@ import { getLinkedInCookies } from '../auth/cookies';
 import { invalidateSessionCache, recheckAfterAuthRejection } from '../auth/session';
 import { debugLog } from '@/lib/debug-log';
 import { isTransientHttpStatus } from '@/lib/transient-error';
+import { isSignedOut, NotSignedInError } from '../auth/signed-out';
 
 const BASE_URL = 'https://www.linkedin.com/voyager/api';
 
@@ -135,13 +136,33 @@ export interface VoyagerFetchOptions extends RequestInit {
   skipJitter?: boolean;
 }
 
+/** The one request still made while signed out: it is how inflow sees the user is back. */
+const SESSION_PROBE = '/me';
+
+/**
+ * LinkedIn refused a request as unauthorized. Wait for the session re-check
+ * (shared with any other refusal in flight, at most one per 30s), and if it
+ * found the session over, throw instead of handing back a refusal the caller
+ * would record as a failure: a scheduled message or an offline action is not
+ * lost, it waits for the user to sign in again.
+ */
+async function onAuthRejection(path: string): Promise<void> {
+  invalidateSessionCache();
+  // /me's own refusal is how getSession decides; re-checking it would loop.
+  if (path === SESSION_PROBE) return;
+  await recheckAfterAuthRejection();
+  if (isSignedOut()) throw new NotSignedInError();
+}
+
 export async function voyagerFetch(
   path: string,
   options: VoyagerFetchOptions = {}
 ): Promise<Response> {
+  // Signed out: anything but the /me check can only be refused, so don't ask.
+  if (isSignedOut() && path !== SESSION_PROBE) throw new NotSignedInError();
   const cookies = await getLinkedInCookies();
   if (!cookies) {
-    throw new Error('Not authenticated — LinkedIn cookies not found');
+    throw new NotSignedInError('Not authenticated — LinkedIn cookies not found');
   }
 
   const csrfToken = cookies.jsessionId.replace(/"/g, '');
@@ -171,16 +192,12 @@ export async function voyagerFetch(
 
   const shortPath = url.split('/voyager/api/')[1]?.substring(0, 120) || url;
   if (!res.ok) {
-    if (res.status === 401 || res.status === 403) {
-      invalidateSessionCache();
-      // Not awaited: the caller gets its answer now; the check runs beside it.
-      void recheckAfterAuthRejection();
-    }
     const clone = res.clone();
     const body = await clone.text().catch(() => '');
     // Rate limits / server hiccups recover on their own — warn, not error, so
     // they don't pile up in chrome://extensions as crashes.
     debugLog(isTransientHttpStatus(res.status) ? 'warn' : 'error', `Voyager ${res.status} ${shortPath}: responseBodyLength=${body.length}`);
+    if (res.status === 401 || res.status === 403) await onAuthRejection(path);
   } else {
     debugLog('info', `Voyager ${res.status} OK: ${shortPath}`);
   }
@@ -196,9 +213,10 @@ export async function realtimeFetch(
   path: string,
   options: RequestInit = {}
 ): Promise<Response> {
+  if (isSignedOut()) throw new NotSignedInError();
   await ensureCookieRule();
   const cookies = await getLinkedInCookies();
-  if (!cookies) throw new Error('Not authenticated — LinkedIn cookies not found');
+  if (!cookies) throw new NotSignedInError('Not authenticated — LinkedIn cookies not found');
   const csrfToken = cookies.jsessionId.replace(/"/g, '');
   const url = `https://www.linkedin.com${path.startsWith('/') ? path : `/${path}`}`;
 
@@ -214,10 +232,7 @@ export async function realtimeFetch(
       ...options.headers,
     },
   });
-  // Invalidate the session cache on auth failure, mirroring voyagerFetch.
-  if (res.status === 401 || res.status === 403) {
-    invalidateSessionCache();
-    void recheckAfterAuthRejection();
-  }
+  // Same as voyagerFetch: a refusal that turns out to mean signed out throws.
+  if (res.status === 401 || res.status === 403) await onAuthRejection(path);
   return res;
 }

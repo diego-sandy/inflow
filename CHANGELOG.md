@@ -78,6 +78,11 @@ All notable changes to inflow are documented here. This project follows
   1–4 keys still go to Primary, Other, Archive and Spam.
 
 ### Fixed
+- **Knows when LinkedIn signed you out** — if LinkedIn ends your session on
+  its side (it expired, or after a password change or security check), inflow
+  now notices on the next refused request and shows the sign-in screen,
+  instead of quietly failing behind your saved messages. A LinkedIn hiccup
+  during that check isn't taken for a sign-out.
 - **Open conversation lands on the right tab** — from a contact in
   Connections, or a reply link in the Outbox, it now opens the conversation in
   the tab it lives in (Primary, Other, Archive…), instead of the top

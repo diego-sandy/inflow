@@ -2,7 +2,7 @@ import { voyagerFetch } from '../api/client';
 import { getLinkedInCookies } from './cookies';
 import { switchDatabase, memberIdFromUrn } from '@/db/database';
 import { debugLog } from '@/lib/debug-log';
-import { isTransientNetworkError } from '@/lib/transient-error';
+import { isTransientHttpStatus, isTransientNetworkError } from '@/lib/transient-error';
 
 export interface Session {
   authenticated: boolean;
@@ -22,6 +22,11 @@ let cachedSessionAt = 0;
 
 // Track the li_at cookie to detect account switches between /me calls
 let lastLiAtValue: string | null = null;
+
+// The last session /me confirmed, kept past the TTL and past invalidation, so a
+// LinkedIn hiccup during a re-check isn't mistaken for being signed out.
+// Dropped only when the account itself may have changed (clearCachedMemberUrn).
+let lastGoodSession: Session | null = null;
 
 export async function getMemberUrn(): Promise<string> {
   // Check if the LinkedIn session cookie changed (account switch)
@@ -46,6 +51,7 @@ export async function getMemberUrn(): Promise<string> {
 
 export function clearCachedMemberUrn(): void {
   cachedMemberUrn = null;
+  lastGoodSession = null;
 }
 
 /** Invalidate the session cache so the next getSession() hits /me. */
@@ -78,6 +84,12 @@ export async function getSession(): Promise<Session> {
   try {
     const res = await voyagerFetch('/me');
     if (!res.ok) {
+      // Rate limited or a server error says nothing about the session: keep
+      // the one we had. 401/403 (and anything else) mean signed out.
+      if (isTransientHttpStatus(res.status) && (cachedSession ?? lastGoodSession)) {
+        debugLog('warn', `[SESSION] /me answered ${res.status} — keeping the last session`);
+        return (cachedSession ?? lastGoodSession)!;
+      }
       return { authenticated: false };
     }
 
@@ -138,6 +150,7 @@ export async function getSession(): Promise<Session> {
     };
     cachedSession = session;
     cachedSessionAt = Date.now();
+    lastGoodSession = session;
     return session;
   } catch (err: any) {
     // Network errors (fetch failed, DNS, timeout) should NOT be treated as
@@ -150,8 +163,43 @@ export async function getSession(): Promise<Session> {
     if (isTransientNetworkError(err) || err?.name === 'TypeError' || err?.message?.includes('fetch')) {
       debugLog('warn', `[SESSION] Network error during /me check: ${err}`);
       // If we have a cached session, return it rather than losing auth state
-      if (cachedSession) return cachedSession;
+      if (cachedSession ?? lastGoodSession) return (cachedSession ?? lastGoodSession)!;
     }
     return { authenticated: false };
   }
+}
+
+/** At most one re-check this often, however many requests LinkedIn refuses. */
+export const AUTH_RECHECK_MS = 30_000;
+let lastRecheckAt = 0;
+let recheckInFlight = false;
+
+/**
+ * LinkedIn refused a request as unauthorized. That can mean the session ended
+ * on LinkedIn's side while the cookie stayed (expiry, a password change, a
+ * security check), which the cookie watcher can't see; or just one forbidden
+ * action. Ask /me which, and if signed out, tell the open tabs so they show
+ * the sign-in screen instead of failing quietly.
+ */
+export async function recheckAfterAuthRejection(now = Date.now()): Promise<void> {
+  // /me's own 401 lands here too: the in-flight flag keeps that from looping.
+  if (recheckInFlight || now - lastRecheckAt < AUTH_RECHECK_MS) return;
+  recheckInFlight = true;
+  lastRecheckAt = now;
+  try {
+    invalidateSessionCache();
+    const session = await getSession();
+    if (!session.authenticated) {
+      debugLog('warn', '[SESSION] LinkedIn session ended — telling the app');
+      chrome.runtime.sendMessage({ type: 'AUTH_LOST' }).catch(() => {});
+    }
+  } finally {
+    recheckInFlight = false;
+  }
+}
+
+/** For tests. */
+export function resetAuthRecheck(): void {
+  lastRecheckAt = 0;
+  recheckInFlight = false;
 }

@@ -46,7 +46,9 @@ export function AuthGate({ children }: AuthGateProps) {
     window.addEventListener('focus', handleFocus);
 
     const handleMessage = (msg: any) => {
-      if (msg.type === 'ACCOUNT_CHANGED') {
+      // AUTH_LOST: LinkedIn refused a request and /me confirmed the session is
+      // gone (it ended on LinkedIn's side, so no cookie changed).
+      if (msg.type === 'ACCOUNT_CHANGED' || msg.type === 'AUTH_LOST') {
         checkAuth();
       }
     };
@@ -138,10 +140,19 @@ export function AuthGate({ children }: AuthGateProps) {
       <div className="flex h-screen items-center justify-center bg-surface text-fg">
         <div className="max-w-sm text-center">
           <h1 className="mb-2 text-xl font-semibold text-fg-strong">Sign in to LinkedIn</h1>
-          <p className="mb-6 text-sm text-fg-secondary">
-            <Wordmark className="text-sm" /> reads your LinkedIn messages using your existing session.
-            Please sign in to LinkedIn in another tab first.
-          </p>
+          {getActiveAccountId() ? (
+            // Signed in before: the session ended (signed out, expired, or a
+            // LinkedIn security check), and the local copy would only go stale.
+            <p className="mb-6 text-sm text-fg-secondary">
+              Your LinkedIn session has ended, so <Wordmark className="text-sm" /> can't reach your messages. Sign in
+              again in another tab, and it picks up as soon as you do.
+            </p>
+          ) : (
+            <p className="mb-6 text-sm text-fg-secondary">
+              <Wordmark className="text-sm" /> reads your LinkedIn messages using your existing session.
+              Please sign in to LinkedIn in another tab first.
+            </p>
+          )}
           <a
             href="https://www.linkedin.com/login"
             target="_blank"

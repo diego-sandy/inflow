@@ -1,5 +1,5 @@
 import { getLinkedInCookies } from '../auth/cookies';
-import { invalidateSessionCache } from '../auth/session';
+import { invalidateSessionCache, recheckAfterAuthRejection } from '../auth/session';
 import { debugLog } from '@/lib/debug-log';
 import { isTransientHttpStatus } from '@/lib/transient-error';
 
@@ -173,6 +173,8 @@ export async function voyagerFetch(
   if (!res.ok) {
     if (res.status === 401 || res.status === 403) {
       invalidateSessionCache();
+      // Not awaited: the caller gets its answer now; the check runs beside it.
+      void recheckAfterAuthRejection();
     }
     const clone = res.clone();
     const body = await clone.text().catch(() => '');
@@ -213,6 +215,9 @@ export async function realtimeFetch(
     },
   });
   // Invalidate the session cache on auth failure, mirroring voyagerFetch.
-  if (res.status === 401 || res.status === 403) invalidateSessionCache();
+  if (res.status === 401 || res.status === 403) {
+    invalidateSessionCache();
+    void recheckAfterAuthRejection();
+  }
   return res;
 }

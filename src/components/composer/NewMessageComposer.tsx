@@ -21,6 +21,7 @@ interface SelectedRecipient {
   name: string;
   profileUrn: string;
   pictureUrl: string;
+  headline?: string;
 }
 
 interface NewMessageComposerProps {
@@ -42,6 +43,7 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
         name: draftConversation.participantNames[i] || '',
         profileUrn: urn,
         pictureUrl: draftConversation.participantPictures[i] || '',
+        headline: draftConversation.participantHeadlines?.[i] || '',
       }));
     }
     return [];
@@ -188,6 +190,7 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
       name: result.name,
       profileUrn: result.profileUrn,
       pictureUrl: result.pictureUrl,
+      headline: result.headline,
     };
     const updated = [...recipients, newRecipient];
     setRecipients(updated);
@@ -208,6 +211,7 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
       participantUrns: updated.map((r) => r.profileUrn),
       participantNames: updated.map((r) => r.name),
       participantPictures: updated.map((r) => r.pictureUrl),
+      participantHeadlines: updated.map((r) => r.headline || ''),
       lastMessage: '',
       lastActivityAt: Date.now(),
       read: 1,
@@ -249,6 +253,7 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
         participantUrns: updated.map((r) => r.profileUrn),
         participantNames: updated.map((r) => r.name),
         participantPictures: updated.map((r) => r.pictureUrl),
+        participantHeadlines: updated.map((r) => r.headline || ''),
         lastMessage: '',
         lastActivityAt: Date.now(),
         read: 1,
@@ -334,11 +339,15 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
     store.setComposeNewActive(false);
   };
 
+  // Opened from "New request" (Connections › Sent) or ⌘K: the same composer,
+  // and the New connection switch starts on once the person is picked.
+  const connectIntent = useUIStore((s) => s.connectIntent);
+
   return (
     <div className="flex h-full flex-col">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-edge px-4 py-3">
-        <h2 className="text-sm font-semibold text-fg-strong">New message</h2>
+        <h2 className="text-sm font-semibold text-fg-strong">{connectIntent ? 'New connection request' : 'New message'}</h2>
         {draftConvId ? (
           <button
             onClick={handleDiscard}
@@ -412,7 +421,7 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
                 handleClose();
               }
             }}
-            placeholder={recipients.length === 0 ? 'Search for a person...' : 'Add another or press Tab to compose...'}
+            placeholder={recipients.length === 0 ? (connectIntent ? 'Search LinkedIn for a person...' : 'Search for a person...') : 'Add another or press Tab to compose...'}
             className="min-w-[80px] flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-fg-faint"
           />
         </div>
@@ -441,7 +450,7 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
         {recipients.length > 0 ? (
           <p className="text-sm text-fg-faint">Press Tab to start composing</p>
         ) : (
-          <p className="text-sm text-fg-faint">Search for a person to start a conversation</p>
+          <p className="text-sm text-fg-faint">{connectIntent ? 'Search for the person you want to connect with' : 'Search for a person to start a conversation'}</p>
         )}
       </div>
     </div>

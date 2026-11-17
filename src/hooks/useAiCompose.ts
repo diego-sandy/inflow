@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAISession } from './useAISession';
 import { useAiComposeStore, type AiComposeStatus } from '@/store/ai-compose-store';
-import { buildComposePrompt, COMPOSE_SYSTEM_PROMPT, COMPOSE_MAX_TOKENS } from '@/lib/ai-compose-prompt';
+import {
+  buildComposePrompt,
+  buildConnectNotePrompt,
+  COMPOSE_SYSTEM_PROMPT,
+  COMPOSE_MAX_TOKENS,
+  CONNECT_NOTE_MAX_TOKENS,
+  CONNECT_NOTE_SYSTEM_PROMPT,
+} from '@/lib/ai-compose-prompt';
 import { getAIComposeHideWhenUnavailable } from '@/lib/ai-settings';
 import type { Message } from '@/types/message';
 
@@ -35,10 +42,13 @@ export function useAiCompose({
   conversationId,
   messages,
   participantNames,
+  connectNote = null,
 }: {
   conversationId: string;
   messages: Message[];
   participantNames: string[];
+  /** Set while the New connection switch is on: write a request note for this person instead. */
+  connectNote?: { name: string; headline: string } | null;
 }): AiComposeApi {
   const { available, predict } = useAISession();
   const [hideWhenUnavailable, setHideWhenUnavailable] = useState(false);
@@ -79,11 +89,13 @@ export function useAiCompose({
     let streamed = '';
     let failure: string | null = null;
     try {
-      const prompt = buildComposePrompt(messages, participantNames, text);
+      const prompt = connectNote
+        ? buildConnectNotePrompt(connectNote.name, connectNote.headline, text)
+        : buildComposePrompt(messages, participantNames, text);
       const result = await predict(prompt, {
         tier: 'quality',
-        systemPrompt: COMPOSE_SYSTEM_PROMPT,
-        maxTokens: COMPOSE_MAX_TOKENS,
+        systemPrompt: connectNote ? CONNECT_NOTE_SYSTEM_PROMPT : COMPOSE_SYSTEM_PROMPT,
+        maxTokens: connectNote ? CONNECT_NOTE_MAX_TOKENS : COMPOSE_MAX_TOKENS,
         fullResponse: true,
         temperature: 0.7,
         onToken: (chunk) => {
@@ -110,7 +122,7 @@ export function useAiCompose({
       useAiComposeStore.getState().setDraft(null);
       useAiComposeStore.getState().setStatus('error', e?.message || 'Could not generate a draft.');
     }
-  }, [messages, participantNames, predict]);
+  }, [messages, participantNames, predict, connectNote?.name, connectNote?.headline]);
 
   const approve = useCallback(() => {
     const text = (useAiComposeStore.getState().draft || '').trim();

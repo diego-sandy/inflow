@@ -10,6 +10,7 @@ import { MessageBubble, TIME_GAP_MS, formatSeparatorTime } from './MessageBubble
 import { ComposeBox } from './ComposeBox';
 import { AiDraftBubble } from './AiDraftBubble';
 import { useAiCompose } from '@/hooks/useAiCompose';
+import { useNewConnection } from '@/hooks/useNewConnection';
 import type { Conversation } from '@/types/conversation';
 
 interface ThreadViewProps {
@@ -22,10 +23,13 @@ export function ThreadView({ conversation, composeRef }: ThreadViewProps) {
   const dbGen = useDbGeneration();
   // AI Compose: shared between the composer (toggle + instruction) and the thread
   // (the pending draft bubble the user approves or discards).
+  // New connection switch (drafts to one person you're not connected to).
+  const connect = useNewConnection(conversation.id);
   const ai = useAiCompose({
     conversationId: conversation.id,
     messages,
     participantNames: conversation.participantNames,
+    connectNote: connect.on && connect.target ? { name: connect.target.name, headline: connect.target.headline } : null,
   });
   const showAiBubble = ai.draft !== null || ai.status === 'generating' || ai.status === 'error';
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -286,14 +290,14 @@ export function ThreadView({ conversation, composeRef }: ThreadViewProps) {
           )}
           {showAiBubble && (
             <div className="pt-2">
-              <AiDraftBubble ai={ai} />
+              <AiDraftBubble ai={ai} connectNote={connect.on} />
             </div>
           )}
         </div>
       </div>
 
       <ComposeBox ref={composeRef} conversationId={conversation.id}
-                  messages={messages} participantNames={conversation.participantNames} ai={ai} />
+                  messages={messages} participantNames={conversation.participantNames} ai={ai} connect={connect} />
     </div>
   );
 }

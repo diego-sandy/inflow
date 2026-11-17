@@ -11,6 +11,9 @@ export interface Conversation {
   hasAttachments?: number; // 0 = no, 1 = yes (number for IndexedDB indexing)
   starred?: number; // 0 = not starred, 1 = starred (number for IndexedDB indexing)
   draft?: number; // 0 or 1 — temporary conversation created from composer before send
+  /** Drafts only: each recipient's headline as picked in the New message
+   *  search, so the draft shows who exactly this is and the AI can use it. */
+  participantHeadlines?: string[];
   /** Local wall-clock timestamp of the last time SERVER data merged into this
    *  row. Used by the deletion sweep to detect rows the server stopped returning. */
   seenInSyncAt?: number;

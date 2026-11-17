@@ -135,11 +135,18 @@ interface UIState {
   /** Pending sent invitations, once loaded (the list is fetched on demand). */
   sentInvitationsCount: number | null;
   setSentInvitationsCount: (n: number | null) => void;
-  /** The new connection request form, open beside Connections › Sent. */
-  connectRequestOpen: boolean;
-  /** Go to Connections › Sent with the new request form open. */
+  /**
+   * Set by "New request" and ⌘K: New message opens, and the New connection
+   * switch starts on once the person picked is someone you're not connected
+   * to. Used up by that draft either way.
+   */
+  connectIntent: boolean;
+  /** Open New message to send a connection request. */
   openConnectRequest: () => void;
-  closeConnectRequest: () => void;
+  clearConnectIntent: () => void;
+  /** Drafts (by draft conversation id) with the New connection switch on. */
+  newConnectionDrafts: Record<string, true>;
+  setNewConnection: (draftId: string, on: boolean) => void;
   /** The queued message open in Messages › Drafts / Scheduled. */
   selectedQueueId: string | null;
   setSelectedQueueId: (id: string | null) => void;
@@ -407,16 +414,15 @@ export const useUIStore = create<UIState>((set, get) => ({
     try {
       localStorage.setItem('inflow-section', section);
     } catch {}
-    // Leaving a section closes the composer (and the connection request form)
-    // so it can't linger over the new view.
+    // Leaving a section closes the composer so it can't linger over the new view.
     // Record the prior section for the back/forward arrows (fresh nav clears forward).
     if (cur === section) {
-      set({ activeSection: section, composeNewActive: false });
+      set({ activeSection: section, composeNewActive: false, connectIntent: false });
     } else {
       set({
         activeSection: section,
         composeNewActive: false,
-        connectRequestOpen: false,
+        connectIntent: false,
         sectionHistory: [...get().sectionHistory, cur].slice(-50),
         sectionForward: [],
       });
@@ -489,12 +495,20 @@ export const useUIStore = create<UIState>((set, get) => ({
     }),
   setMcpKeys: (keys) => set({ mcpKeys: keys }),
   setSentInvitationsCount: (n) => set({ sentInvitationsCount: n }),
-  connectRequestOpen: false,
+  connectIntent: false,
   openConnectRequest: () => {
-    get().setActiveSection('sentInvitations');
-    set({ connectRequestOpen: true });
+    get().setActiveSection('inbox');
+    set({ selectedConversationId: null, composeNewActive: true, connectIntent: true });
   },
-  closeConnectRequest: () => set({ connectRequestOpen: false }),
+  clearConnectIntent: () => set({ connectIntent: false }),
+  newConnectionDrafts: {},
+  setNewConnection: (draftId, on) =>
+    set((s) => {
+      const next = { ...s.newConnectionDrafts };
+      if (on) next[draftId] = true;
+      else delete next[draftId];
+      return { newConnectionDrafts: next };
+    }),
   setSelectedQueueId: (id) => set({ selectedQueueId: id }),
   setAIKeyIssue: (provider, issue) =>
     set((s) => {

@@ -98,6 +98,13 @@ export function ThreadHeader({ conversation }: ThreadHeaderProps) {
               {conversation.participantNames.length} participants
             </p>
           )}
+          {/* A new message to one person: show who exactly, before anything goes. */}
+          {conversation.draft === 1 && conversation.participantNames.length === 1 &&
+            (conversation.participantHeadlines?.[0] || profile?.occupation) && (
+            <p className="truncate text-xs text-fg-muted" data-testid="draft-headline">
+              {conversation.participantHeadlines?.[0] || profile?.occupation}
+            </p>
+          )}
         </div>
 
         <div ref={menuRef} className="relative flex shrink-0 items-center">

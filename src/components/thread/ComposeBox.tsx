@@ -10,6 +10,9 @@ import { useAutocomplete } from '@/hooks/useAutocomplete';
 import { useReplySuggestions } from '@/hooks/useReplySuggestions';
 import { SparkleIcon } from '@/components/common/SparkleIcon';
 import type { AiComposeApi } from '@/hooks/useAiCompose';
+import type { NewConnectionApi } from '@/hooks/useNewConnection';
+import { CONNECT_NOTE_MAX, sendConnectionRequest } from '@/lib/connection-requests';
+import { CONNECT_NOTE_TARGET } from '@/lib/ai-compose-prompt';
 import type { Message } from '@/types/message';
 
 const FILE_ICONS: Record<string, string> = {
@@ -75,10 +78,12 @@ interface ComposeBoxProps {
   participantNames?: string[];
   /** AI Compose API (toggle + instruction + generate), shared with the thread. */
   ai?: AiComposeApi;
+  /** The New connection switch, on a draft to one person you're not connected to. */
+  connect?: NewConnectionApi;
 }
 
 export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
-  ({ conversationId, messages = [], participantNames = [], ai }, ref) => {
+  ({ conversationId, messages = [], participantNames = [], ai, connect }, ref) => {
     const [body, setBody] = useState('');
     const [attachments, setAttachments] = useState<File[]>([]);
     const { sendMessage, sendAndArchive, archiveConversation } = useOptimisticAction();
@@ -112,6 +117,13 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
     const [outboxMenuOpen, setOutboxMenuOpen] = useState(false);
     const [scheduleWhen, setScheduleWhen] = useState('');
     const isDraftConv = conversationId.startsWith('draft-');
+    // New connection switch on: the box holds the request's note, and Send
+    // sends the request. In a ref too, for the stale-closure send listeners.
+    const connectOn = !!connect?.on;
+    const connectRef = useReactRef<NewConnectionApi | undefined>(connect);
+    connectRef.current = connect;
+    const [requestSending, setRequestSending] = useState(false);
+    const requestSendingRef = useReactRef(false);
 
     const [inMailTo, setInMailTo] = useState<string | null>(null);
     const [subject, setSubject] = useState('');
@@ -358,7 +370,50 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
 
     // `overrideText` sends that exact text (used by AI Compose's one-click
     // Approve) instead of the composer body, and leaves the composer state alone.
+    /**
+     * Send the connection request, with what's in the box as its note (or the
+     * AI note just approved). Same path as Claude's (lib/connection-requests),
+     * so it is counted the same way and lands on Connections › Sent. The note
+     * stays in the box if LinkedIn says no.
+     */
+    async function sendRequest(overrideText?: string) {
+      const c = connectRef.current;
+      if (!c?.target || requestSendingRef.current) return;
+      const store = useUIStore.getState();
+      const note = (overrideText ?? bodyRef.current).trim();
+      if (note.length > CONNECT_NOTE_MAX) {
+        store.showToast({ message: `The note is ${note.length} characters; LinkedIn takes at most ${CONNECT_NOTE_MAX}.` });
+        return;
+      }
+      if (!overrideText && attachmentsRef.current.length > 0) {
+        store.showToast({ message: "A connection request can't carry files. Remove them first." });
+        return;
+      }
+      requestSendingRef.current = true;
+      setRequestSending(true);
+      try {
+        const inv = await sendConnectionRequest(c.target, note, { byClaude: false });
+        setBody('');
+        persistDraft(conversationId, '', [], true);
+        c.setOn(false);
+        await db.conversations.delete(conversationId).catch(() => {});
+        await db.draftAttachments.delete(conversationId).catch(() => {});
+        store.setComposeNewActive(false);
+        store.setSelectedConversationId(null);
+        store.showToast({ message: `Connection request sent to ${inv.name || c.target.name}` });
+      } catch (e: any) {
+        store.showToast({ message: String(e?.message || 'LinkedIn did not accept the request.') });
+      } finally {
+        requestSendingRef.current = false;
+        setRequestSending(false);
+      }
+    }
+
     async function handleSend(overrideText?: string) {
+      if (connectRef.current?.on) {
+        await sendRequest(overrideText);
+        return;
+      }
       const text = (overrideText ?? body).trim();
       const filesToSend = overrideText ? undefined : (attachments.length > 0 ? [...attachments] : undefined);
       if (!text && !filesToSend) return;
@@ -570,6 +625,11 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
       document.addEventListener('inflow:ai-compose-send', onAiSend);
       function onSendAndArchive() {
         if (aiModeRef.current) return;
+        // A request has nothing to archive: ⌘↵ just sends it.
+        if (connectRef.current?.on) {
+          void sendRequest();
+          return;
+        }
         const text = body.trim();
         const filesToSend = attachments.length > 0 ? [...attachments] : undefined;
         if (!text && !filesToSend) return;
@@ -652,7 +712,7 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
         )}
 
         {/* AI reply suggestion chips (not while instructing in AI compose mode) */}
-        {!aiMode && body.length === 0 && (replySuggestions.suggestions.length > 0 || replySuggestions.isLoading) && (
+        {!aiMode && !connectOn && body.length === 0 && (replySuggestions.suggestions.length > 0 || replySuggestions.isLoading) && (
           <div className="mb-2 flex gap-1.5">
             {replySuggestions.isLoading ? (
               <>
@@ -714,7 +774,44 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
         {/* InMail: the recipient is not a connection, so this goes out as a
             Premium InMail with a subject and costs one credit. Say so plainly
             before they send rather than after. */}
-        {inMailTo && (
+        {/* New connection: a draft to one person you're not connected to can
+            be an InMail (off) or a connection request with a note (on). */}
+        {connect?.target && (
+          <div className="mb-2 flex min-w-0 items-center gap-2 px-0.5">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={connectOn}
+              onClick={() => connect.setOn(!connectOn)}
+              disabled={!!connect.blocked}
+              title={connect.blocked ?? (connectOn ? 'Send an InMail instead' : 'Send a connection request instead')}
+              className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-xs font-medium text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-strong disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span
+                aria-hidden
+                className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                  connectOn ? 'bg-blue-600' : 'bg-surface-input ring-1 ring-inset ring-edge'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
+                    connectOn ? 'translate-x-3.5' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
+              <span className={connectOn ? 'text-fg-strong' : ''}>New connection</span>
+            </button>
+            <span className="min-w-0 flex-1 truncate text-[11px] text-fg-muted">
+              {connect.blocked
+                ? connect.blocked
+                : connectOn
+                  ? `Asks ${connect.target.name} to connect. The note is optional, and the request shows on Connections › Sent.`
+                  : null}
+            </span>
+          </div>
+        )}
+
+        {inMailTo && !connectOn && (
           <div className="mb-2 rounded-xl border border-amber-500/40 bg-amber-500/5 p-2">
             <div className="flex items-center gap-2 px-0.5">
               <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
@@ -832,8 +929,16 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
               }}
               onFocus={() => setComposeActive(true)}
               onBlur={() => { setComposeActive(false); setEmojiQuery(null); }}
-              placeholder={aiMode ? 'Describe the message the AI should write…' : 'Reply...'}
-              aria-label={aiMode ? 'Describe the message for the AI to write' : undefined}
+              placeholder={
+                aiMode
+                  ? connectOn ? 'Describe the note the AI should write…' : 'Describe the message the AI should write…'
+                  : connectOn ? 'Add a note (optional)…' : 'Reply...'
+              }
+              aria-label={
+                aiMode
+                  ? connectOn ? 'Describe the note for the AI to write' : 'Describe the message for the AI to write'
+                  : connectOn ? 'Connection request note' : undefined
+              }
               rows={1}
               data-compose-input=""
               data-emoji-open={emojiOpen ? '' : undefined}
@@ -928,6 +1033,8 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
 
           {/* Slim action row: attach / photo / emoji on the left, send on the right */}
           <div className="mt-0.5 flex items-center gap-0.5">
+            {/* A connection request can't carry files. */}
+            {!connectOn && (<>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -955,6 +1062,7 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
                 <path d="M21 15l-5-5L5 21" />
               </svg>
             </button>
+            </>)}
 
             {/* Emoji picker */}
             <div className="relative shrink-0">
@@ -1026,7 +1134,24 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
 
             {/* Character counter — appears once you're typing a message (not an
                 AI instruction). Amber near LinkedIn's ~8,000 cap, red past it. */}
-            {!aiMode && body.length > 0 && (
+            {/* Request note: always counted, amber past what free accounts
+                take (200), red past Premium's 300. */}
+            {!aiMode && connectOn && (
+              <span
+                data-testid="note-counter"
+                className={`self-center px-1.5 text-[11px] tabular-nums ${
+                  body.trim().length > CONNECT_NOTE_MAX
+                    ? 'text-red-500'
+                    : body.trim().length > CONNECT_NOTE_TARGET
+                      ? 'text-amber-500'
+                      : 'text-fg-faint'
+                }`}
+                title={body.trim().length > CONNECT_NOTE_TARGET ? 'Over 200 only works on Premium' : `Up to ${CONNECT_NOTE_MAX} with Premium, ${CONNECT_NOTE_TARGET} on a free account`}
+              >
+                {body.trim().length}/{CONNECT_NOTE_MAX}
+              </span>
+            )}
+            {!aiMode && !connectOn && body.length > 0 && (
               <span
                 className={`self-center px-1.5 text-[11px] tabular-nums ${
                   body.length > MESSAGE_CHAR_LIMIT
@@ -1043,8 +1168,9 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
               </span>
             )}
 
-            {/* Save-as-draft / schedule — hidden while instructing in AI mode */}
-            {!aiMode && (
+            {/* Save-as-draft / schedule — hidden while instructing in AI mode,
+                and for a connection request, which goes now or not at all. */}
+            {!aiMode && !connectOn && (
             <div className="relative shrink-0">
                 <button
                   type="button"
@@ -1110,6 +1236,15 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
               >
                 <SparkleIcon className="h-4 w-4" />
                 {ai?.status === 'generating' ? 'Writing…' : 'Generate'}
+              </button>
+            ) : connectOn ? (
+              <button
+                type="button"
+                onClick={() => void sendRequest()}
+                disabled={requestSending || body.trim().length > CONNECT_NOTE_MAX}
+                className="flex h-9 shrink-0 items-center rounded-full bg-blue-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {requestSending ? 'Sending…' : 'Send request'}
               </button>
             ) : (
             /* Send — hold ⌘ to send and archive (hint lives in the tooltip) */

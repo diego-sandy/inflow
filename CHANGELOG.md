@@ -19,11 +19,14 @@ All notable changes to inflow are documented here. This project follows
   messages (at most 15 an hour), and delete conversations — all off until you
   turn them on. Sending keeps the Outbox's rules: held drafts stay held, and a
   Claude InMail still needs you to confirm the person. AI Chat only reads.
-- **Connection requests** — Connections › Sent › New request (or "Send a
-  connection request" in ⌘K): find someone on LinkedIn, add a note of up to
-  300 characters if you like, and send. People you're already connected to or
-  have already asked are marked and can't be picked; the request shows on the
-  Sent list at once. Claude can send them too once "Send connection requests"
+- **Connection requests** — start a New message to someone you're not
+  connected to and turn on the **New connection** switch: the box becomes the
+  request's note (optional, with a counter that turns amber past the 200
+  characters free accounts get and stops at Premium's 300), and AI writes the
+  note the same way it writes messages, aiming under 200. "New request" on
+  Connections › Sent and "Send a connection request" in ⌘K open the same thing
+  with the switch already on. A request already pending is marked, and the
+  request shows on the Sent list at once. Claude can send them too once "Send connection requests"
   is on in Settings › AI › Claude, at most 15 a day and 80 a week, counting
   the ones you send.
 - **Review queue** — drafts and scheduled messages in a split view: the queue

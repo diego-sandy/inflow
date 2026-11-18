@@ -400,6 +400,8 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
         await db.draftAttachments.delete(conversationId).catch(() => {});
         store.setComposeNewActive(false);
         store.setSelectedConversationId(null);
+        // Land where the request now lives, with it selected.
+        store.showSentInvitation(inv.id);
         store.showToast({ message: `Connection request sent to ${inv.name || c.target.name}` });
       } catch (e: any) {
         store.showToast({ message: String(e?.message || 'LinkedIn did not accept the request.') });
@@ -587,6 +589,18 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
             });
           });
 
+          // "Also send a connection request": only once the InMail has gone,
+          // without a note (the InMail says it). The InMail stands either way.
+          const c = connectRef.current;
+          if (c?.alsoRequest && c.target) {
+            try {
+              await sendConnectionRequest(c.target, '', { byClaude: false });
+              store.showToast({ message: `InMail and connection request sent to ${c.target.name}` });
+            } catch (e: any) {
+              store.showToast({ message: `InMail sent · request not sent: ${String(e?.message || 'LinkedIn did not accept it.')}` });
+            }
+          }
+
           // Clean up draft conversation
           await db.conversations.delete(conversationId).catch(() => {});
           await db.draftAttachments.delete(conversationId).catch(() => {});
@@ -771,53 +785,47 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
           }}
         />
 
-        {/* InMail: the recipient is not a connection, so this goes out as a
-            Premium InMail with a subject and costs one credit. Say so plainly
-            before they send rather than after. */}
-        {/* New connection: a draft to one person you're not connected to can
-            be an InMail (off) or a connection request with a note (on). */}
+        {/* One person you're not connected to: two equal choices, Message
+            (an InMail) or New connection (a request with an optional note). */}
         {connect?.target && (
-          <div className="mb-2 flex min-w-0 items-center gap-2 px-0.5">
+          <div role="radiogroup" aria-label="Send as" className="mb-2 grid grid-cols-2 gap-1 rounded-lg bg-surface-input p-0.5 ring-1 ring-inset ring-edge">
             <button
               type="button"
-              role="switch"
-              aria-checked={connectOn}
-              onClick={() => connect.setOn(!connectOn)}
-              disabled={!!connect.blocked}
-              title={connect.blocked ?? (connectOn ? 'Send an InMail instead' : 'Send a connection request instead')}
-              className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-xs font-medium text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-strong disabled:cursor-not-allowed disabled:opacity-50"
+              role="radio"
+              aria-checked={!connectOn}
+              onClick={() => connect.setOn(false)}
+              className={`cursor-pointer rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                !connectOn ? 'bg-surface text-fg-strong shadow-sm ring-1 ring-inset ring-amber-500/40' : 'text-fg-muted hover:text-fg-strong'
+              }`}
             >
-              <span
-                aria-hidden
-                className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
-                  connectOn ? 'bg-blue-600' : 'bg-surface-input ring-1 ring-inset ring-edge'
-                }`}
-              >
-                <span
-                  className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
-                    connectOn ? 'translate-x-3.5' : 'translate-x-0.5'
-                  }`}
-                />
-              </span>
-              <span className={connectOn ? 'text-fg-strong' : ''}>New connection</span>
+              Message (InMail)
             </button>
-            <span className="min-w-0 flex-1 truncate text-[11px] text-fg-muted">
-              {connect.blocked
-                ? connect.blocked
-                : connectOn
-                  ? `Asks ${connect.target.name} to connect. The note is optional, and the request shows on Connections › Sent.`
-                  : null}
-            </span>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={connectOn}
+              onClick={() => connect.setOn(true)}
+              disabled={!!connect.blocked}
+              title={connect.blocked ?? undefined}
+              className={`cursor-pointer rounded-md px-2 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                connectOn ? 'bg-surface text-fg-strong shadow-sm ring-1 ring-inset ring-blue-500/40' : 'text-fg-muted hover:text-fg-strong'
+              }`}
+            >
+              New connection
+            </button>
           </div>
         )}
 
+        {/* InMail: the recipient is not a connection, so this goes out as a
+            Premium InMail with a subject and costs one credit. Say so plainly
+            before they send rather than after. */}
         {inMailTo && !connectOn && (
           <div className="mb-2 rounded-xl border border-amber-500/40 bg-amber-500/5 p-2">
-            <div className="flex items-center gap-2 px-0.5">
-              <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+            <div className="flex items-start gap-2 px-0.5">
+              <span className="shrink-0 rounded-full bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
                 InMail
               </span>
-              <span className="min-w-0 flex-1 truncate text-[11px] text-fg-muted">
+              <span className="min-w-0 flex-1 text-[11px] leading-5 text-fg-muted">
                 {inMailTo} is not a connection. Sending uses one InMail credit.
               </span>
             </div>
@@ -829,6 +837,36 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
               maxLength={200}
               className="mt-1.5 w-full rounded-lg bg-surface px-2.5 py-1.5 text-sm text-fg-strong ring-1 ring-inset ring-edge outline-none placeholder:text-fg-faint focus:ring-blue-500/40"
             />
+            {connect?.target && (
+              <label
+                className={`mt-1.5 flex items-center gap-2 px-0.5 text-xs ${connect.blocked ? 'cursor-not-allowed text-fg-faint' : 'cursor-pointer text-fg-secondary'}`}
+                title={connect.blocked ?? 'Sent right after the InMail, without a note'}
+              >
+                <input
+                  type="checkbox"
+                  checked={connect.alsoRequest}
+                  disabled={!!connect.blocked}
+                  onChange={(e) => connect.setAlsoRequest(e.target.checked)}
+                  className="h-3.5 w-3.5 cursor-pointer accent-blue-600 disabled:cursor-not-allowed"
+                />
+                <span>Also send a connection request</span>
+                <span className="min-w-0 flex-1 truncate text-[11px] text-fg-muted">
+                  {connect.blocked ?? '· no note, your InMail says it'}
+                </span>
+              </label>
+            )}
+          </div>
+        )}
+
+        {/* Connection request: the box below is its note (optional, 300 max). */}
+        {connect?.target && connectOn && (
+          <div className="mb-2 flex items-start gap-2 rounded-xl border border-blue-500/40 bg-blue-500/5 px-2.5 py-2">
+            <span className="shrink-0 rounded-full bg-blue-500/20 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+              Connection request
+            </span>
+            <span className="min-w-0 flex-1 text-[11px] leading-5 text-fg-muted">
+              Asks {connect.target.name} to connect. The note is optional; it lands on Connections › Sent.
+            </span>
           </div>
         )}
 
@@ -1169,8 +1207,9 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
             )}
 
             {/* Save-as-draft / schedule — hidden while instructing in AI mode,
-                and for a connection request, which goes now or not at all. */}
-            {!aiMode && !connectOn && (
+                and for a connection request (alone or with an InMail), which
+                goes now or not at all. */}
+            {!aiMode && !connectOn && !connect?.alsoRequest && (
             <div className="relative shrink-0">
                 <button
                   type="button"

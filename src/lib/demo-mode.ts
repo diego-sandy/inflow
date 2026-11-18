@@ -16,8 +16,39 @@ import type { BridgeMessage, BridgeResponse } from '@/types/bridge';
 import type { Conversation } from '@/types/conversation';
 import type { Message } from '@/types/message';
 import type { Profile } from '@/types/profile';
+import type { SentInvitation } from '@/types/network';
 
 const DEMO_ME_URN = 'urn:li:fsd_profile:demo';
+const DEMO_CONN_URN_PREFIX = 'urn:li:fsd_profile:demo-conn-';
+
+/** Made-up people who aren't connections: someone to InMail or ask to connect. */
+export const DEMO_STRANGERS = [
+  { urn: 'urn:li:fsd_profile:demo-stranger-0', firstName: 'Dana', lastName: 'Whitfield', headline: 'Partner at Larkspur Ventures · pre-seed health tech' },
+  { urn: 'urn:li:fsd_profile:demo-stranger-1', firstName: 'Lena', lastName: 'Ortiz', headline: 'VP Revenue Cycle at Brightwater Health' },
+  { urn: 'urn:li:fsd_profile:demo-stranger-2', firstName: 'Owen', lastName: 'Pratt', headline: 'Founder at Quillfeather' },
+];
+
+/**
+ * Demo Connections › Sent, kept for the page's life: Owen already has a
+ * request waiting, and requests sent in the demo join him.
+ */
+let demoSent: SentInvitation[] | null = null;
+function demoSentList(): SentInvitation[] {
+  if (!demoSent) {
+    const owen = DEMO_STRANGERS[2];
+    demoSent = [{
+      id: 'demo-inv-0',
+      toUrn: owen.urn,
+      name: `${owen.firstName} ${owen.lastName}`,
+      headline: owen.headline,
+      pictureUrl: '',
+      publicId: 'owen-pratt',
+      message: 'Hi Owen, enjoyed your talk on billing ops. Would love to connect.',
+      sentAt: Date.now() - 3 * 24 * 3600_000,
+    }];
+  }
+  return demoSent;
+}
 
 // ── State helpers ──────────────────────────────────────────────────────────
 
@@ -95,7 +126,10 @@ export async function seedDemoData(): Promise<void> {
     // valid portraits, but no connections — so freshness cannot be judged on
     // conversations alone, or the sections added later stay empty forever.
     const seededEverything = (await database.connections.count()) > 0;
-    if (validPics.has(pic) && seededEverything) return;
+    // Older demo seeds gave the people you talk to their own URNs, separate
+    // from the connections list, so the inbox read as all non-connections.
+    const sharedUrns = !!first?.participantUrns?.[0]?.startsWith(DEMO_CONN_URN_PREFIX);
+    if (validPics.has(pic) && seededEverything && sharedUrns) return;
     // Clear stale data before re-seeding
     await database.conversations.clear();
     await database.messages.clear();
@@ -113,7 +147,9 @@ export async function seedDemoData(): Promise<void> {
   for (let i = 0; i < 25; i++) {
     const person = people[i % people.length];
     const convId = `demo-conv-${i}`;
-    const personUrn = `urn:li:fsd_profile:demo-${i}`;
+    // The same person as in Connections: you talk to people you know.
+    const personIdx = DEMO_PEOPLE.indexOf(person);
+    const personUrn = `${DEMO_CONN_URN_PREFIX}${personIdx}`;
     const fullName = `${person.firstName} ${person.lastName}`;
 
     // Vary read/unread, category, starred
@@ -180,9 +216,24 @@ export async function seedDemoData(): Promise<void> {
       firstName: person.firstName,
       lastName: person.lastName,
       fullName,
-      occupation: '',
+      occupation: DEMO_PROFILES[personIdx]?.headline || '',
       location: '',
       pictureUrl: person.picture,
+    });
+  }
+
+  // A few people you're not connected to, so New message has someone to
+  // InMail or ask to connect (one of them already has a request pending).
+  for (const p of DEMO_STRANGERS) {
+    profiles.push({
+      urn: p.urn,
+      publicId: `${p.firstName}-${p.lastName}`.toLowerCase(),
+      firstName: p.firstName,
+      lastName: p.lastName,
+      fullName: `${p.firstName} ${p.lastName}`,
+      occupation: p.headline,
+      location: '',
+      pictureUrl: '',
     });
   }
 
@@ -197,7 +248,7 @@ export async function seedDemoData(): Promise<void> {
     const profile = DEMO_PROFILES[i];
     const fullName = `${person.firstName} ${person.lastName}`;
     return {
-      profileUrn: `urn:li:fsd_profile:demo-conn-${i}`,
+      profileUrn: `${DEMO_CONN_URN_PREFIX}${i}`,
       connectionUrn: `urn:li:fsd_connection:demo-${i}`,
       // Spread over the last two years, newest first, so "recently connected"
       // and the stale-connection view both have something to sort.
@@ -329,8 +380,24 @@ export async function handleDemoBridgeMessage(msg: BridgeMessage): Promise<Bridg
       // useRemoteSearch reads data.conversationIds / data.nextCursor.
       return { success: true, data: { conversationIds: [], nextCursor: null } };
 
-    case 'SEND_INVITATION':
-      return { success: true, data: { invitationId: `demo-${Date.now()}`, invitee: { name: '', headline: '', publicId: '', pictureUrl: '' } } };
+    case 'FETCH_SENT_INVITATIONS':
+      return { success: true, data: { invitations: [...demoSentList()], complete: true } };
+
+    case 'SEND_INVITATION': {
+      const profile = await getDb()?.profiles.get(msg.profileUrn).catch(() => undefined);
+      const inv: SentInvitation = {
+        id: `demo-inv-${Date.now()}`,
+        toUrn: msg.profileUrn,
+        name: profile?.fullName || '',
+        headline: profile?.occupation || '',
+        pictureUrl: profile?.pictureUrl || '',
+        publicId: profile?.publicId || '',
+        message: msg.note || '',
+        sentAt: Date.now(),
+      };
+      demoSent = [inv, ...demoSentList().filter((i) => i.toUrn !== inv.toUrn)];
+      return { success: true, data: { invitationId: inv.id, invitee: { name: inv.name, headline: inv.headline, publicId: inv.publicId, pictureUrl: inv.pictureUrl } } };
+    }
     case 'TYPEAHEAD_SEARCH':
       // searchTypeahead callers expect an array of results.
       return { success: true, data: [] };

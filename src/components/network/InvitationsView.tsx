@@ -126,7 +126,7 @@ function SentRow({ inv, selected, onSelect }: { inv: SentInvitation; selected: b
 type Mode = 'received' | 'sent';
 
 /**
- * Invitations — Received (with Accept / Ignore) or Sent (with New request), as
+ * Invitations — Received (with Accept / Ignore) or Sent (read-only), as
  * a list of profiles beside a resizable pane with the selected request's note.
  * Which one is chosen in the side panel (Connections › Received / Sent).
  */
@@ -162,14 +162,21 @@ export function InvitationsView({ mode = 'received' }: { mode?: Mode }) {
     }
   }, [invitations, selectedId]);
 
+  // A request just sent from New message: select it once the list has it.
+  const focusSentId = useUIStore((s) => s.focusSentInvitationId);
   useEffect(() => {
     const list = sent.invitations;
+    if (focusSentId && list.some((i) => i.id === focusSentId)) {
+      setSelectedSentId(focusSentId);
+      useUIStore.getState().clearFocusSentInvitation();
+      return;
+    }
     if (list.length === 0) {
       if (selectedSentId !== null) setSelectedSentId(null);
       return;
     }
     if (!selectedSentId || !list.some((i) => i.id === selectedSentId)) setSelectedSentId(list[0].id);
-  }, [sent.invitations, selectedSentId]);
+  }, [sent.invitations, selectedSentId, focusSentId]);
 
   const selected = invitations.find((i) => i.id === selectedId) ?? null;
   const selectedSent = sent.invitations.find((i) => i.id === selectedSentId) ?? null;
@@ -190,15 +197,6 @@ export function InvitationsView({ mode = 'received' }: { mode?: Mode }) {
           )}
           {syncing && <span className="h-2.5 w-2.5 animate-spin rounded-full border-2 border-fg-muted border-t-transparent" title="Refreshing" />}
           <span className="flex-1" />
-          {isSent && (
-            <button
-              // New message, with the New connection switch on once you pick someone.
-              onClick={() => useUIStore.getState().openConnectRequest()}
-              className="rounded-md bg-blue-500/15 px-2.5 py-1 text-xs font-semibold text-blue-700 ring-1 ring-inset ring-blue-500/30 transition-colors hover:bg-blue-500/25 disabled:opacity-50 dark:text-blue-300"
-            >
-              New request
-            </button>
-          )}
           <button
             onClick={() => void refresh()}
             disabled={syncing}
@@ -225,7 +223,9 @@ export function InvitationsView({ mode = 'received' }: { mode?: Mode }) {
             <div className="flex flex-col items-center gap-2 px-6 py-16 text-center">
               <p className="text-sm text-fg-muted">{syncing || !sent.loaded ? 'Loading sent invitations…' : 'No pending sent invitations.'}</p>
               {!syncing && sent.loaded && (
-                <p className="max-w-xs text-xs text-fg-faint">Connection requests you send show up here until they’re accepted.</p>
+                <p className="max-w-xs text-xs text-fg-faint">
+                  Connection requests you send show up here until they’re accepted. To send one, start a New message to the person and choose New connection.
+                </p>
               )}
             </div>
           )}

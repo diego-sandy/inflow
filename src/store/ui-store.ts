@@ -136,17 +136,22 @@ interface UIState {
   sentInvitationsCount: number | null;
   setSentInvitationsCount: (n: number | null) => void;
   /**
-   * Set by "New request" and ⌘K: New message opens, and the New connection
-   * switch starts on once the person picked is someone you're not connected
-   * to. Used up by that draft either way.
+   * Set by ⌘K "Send a connection request": New message opens, and New
+   * connection starts chosen once the person picked is someone you're not
+   * connected to. Used up by that draft either way.
    */
   connectIntent: boolean;
   /** Open New message to send a connection request. */
   openConnectRequest: () => void;
   clearConnectIntent: () => void;
-  /** Drafts (by draft conversation id) with the New connection switch on. */
+  /** Drafts (by draft conversation id) with New connection chosen. */
   newConnectionDrafts: Record<string, true>;
   setNewConnection: (draftId: string, on: boolean) => void;
+  /** A sent request for Connections › Sent to select once it lists it. */
+  focusSentInvitationId: string | null;
+  /** Open Connections › Sent with this request selected (just sent). */
+  showSentInvitation: (id: string) => void;
+  clearFocusSentInvitation: () => void;
   /** The queued message open in Messages › Drafts / Scheduled. */
   selectedQueueId: string | null;
   setSelectedQueueId: (id: string | null) => void;
@@ -509,6 +514,12 @@ export const useUIStore = create<UIState>((set, get) => ({
       else delete next[draftId];
       return { newConnectionDrafts: next };
     }),
+  focusSentInvitationId: null,
+  showSentInvitation: (id) => {
+    get().setActiveSection('sentInvitations');
+    set({ focusSentInvitationId: id });
+  },
+  clearFocusSentInvitation: () => set({ focusSentInvitationId: null }),
   setSelectedQueueId: (id) => set({ selectedQueueId: id }),
   setAIKeyIssue: (provider, issue) =>
     set((s) => {

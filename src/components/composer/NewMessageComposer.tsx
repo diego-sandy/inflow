@@ -4,8 +4,25 @@ import { useUIStore } from '@/store/ui-store';
 import { db } from '@/db/database';
 import { useCachedImage } from '@/hooks/useCachedImage';
 import { makeDraftConversationId } from '@/lib/draft-conversation';
+import { useSentInvitations } from '@/hooks/useSentInvitations';
+import type { Connection } from '@/types/connection';
 import type { Conversation } from '@/types/conversation';
 import type { Profile } from '@/types/profile';
+
+/** What each search result says about you and that person. */
+type RecipientStatus = 'connection' | 'not-connected' | 'pending';
+
+const STATUS_LABEL: Record<RecipientStatus, string> = {
+  connection: 'Connection',
+  'not-connected': 'Not connected',
+  pending: 'Request pending',
+};
+
+const STATUS_STYLE: Record<RecipientStatus, string> = {
+  connection: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  'not-connected': 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+  pending: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
+};
 
 /** How long the recipient search reuses its snapshot of the local tables. */
 const SEARCH_SNAPSHOT_TTL_MS = 10_000;
@@ -77,7 +94,28 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
   // IndexedDB on EVERY debounced keystroke materialized thousands of rows per
   // typing pause on a mature inbox; a few seconds of staleness is invisible
   // while typing a recipient name.
-  const searchSnapshotRef = useRef<{ at: number; profiles: Profile[]; conversations: Conversation[] } | null>(null);
+  const searchSnapshotRef = useRef<{ at: number; connections: Connection[]; profiles: Profile[]; conversations: Conversation[] } | null>(null);
+
+  // Who's a connection, and who has a request pending, for the labels on each
+  // result. Both come from what inflow already has: the synced connections
+  // and the Sent list (fetched once a session), never a per-person lookup.
+  const [connectionUrns, setConnectionUrns] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    db.connections.toCollection().primaryKeys()
+      .then((keys) => { if (!cancelled) setConnectionUrns(new Set(keys as string[])); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+  const sent = useSentInvitations(true);
+  const pendingUrns = new Set(sent.invitations.map((i) => i.toUrn));
+  const statusOf = (urn: string): RecipientStatus | null => {
+    if (connectionUrns?.has(urn)) return 'connection';
+    if (pendingUrns.has(urn)) return 'pending';
+    // Before the first connections sync everyone would look "not connected".
+    if (connectionUrns && connectionUrns.size > 0) return 'not-connected';
+    return null;
+  };
 
   const doSearch = useCallback(async (q: string) => {
     const trimmed = q.trim().toLowerCase();
@@ -92,14 +130,15 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
       // Search local profiles and conversations for matching names
       let snapshot = searchSnapshotRef.current;
       if (!snapshot || Date.now() - snapshot.at > SEARCH_SNAPSHOT_TTL_MS) {
-        const [profiles, conversations] = await Promise.all([
+        const [connections, profiles, conversations] = await Promise.all([
+          db.connections.toArray(),
           db.profiles.toArray(),
           db.conversations.toArray(),
         ]);
-        snapshot = { at: Date.now(), profiles, conversations };
+        snapshot = { at: Date.now(), connections, profiles, conversations };
         searchSnapshotRef.current = snapshot;
       }
-      const { profiles, conversations } = snapshot;
+      const { connections, profiles, conversations } = snapshot;
 
       const seen = new Set<string>();
       if (selfUrnRef.current) seen.add(selfUrnRef.current);
@@ -107,8 +146,19 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
       for (const r of recipientsRef.current) seen.add(r.profileUrn);
       const matches: TypeaheadResult[] = [];
 
-      // Search profiles first — they have richer data
+      // Connections first: the people you can message freely, with headlines.
+      for (const c of connections) {
+        const name = c.fullName || `${c.firstName || ''} ${c.lastName || ''}`.trim();
+        if (!name || name === 'LinkedIn Member' || !name.toLowerCase().includes(trimmed)) continue;
+        if (seen.has(c.profileUrn)) continue;
+        seen.add(c.profileUrn);
+        matches.push({ name, headline: c.headline || '', pictureUrl: c.pictureUrl || '', profileUrn: c.profileUrn });
+        if (matches.length >= 20) break;
+      }
+
+      // Then profiles — they have richer data than conversation participants
       for (const p of profiles) {
+        if (matches.length >= 20) break;
         const name = p.fullName || `${p.firstName || ''} ${p.lastName || ''}`.trim();
         if (!name || name === 'LinkedIn Member' || !name.toLowerCase().includes(trimmed)) continue;
         const profileUrn = p.urn;
@@ -229,6 +279,14 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
     }
     store.setSelectedConversationId(convId);
 
+    // Someone you're not connected to can only get an InMail or a request,
+    // never a group message: skip "Press Tab" and go straight to writing.
+    const status = statusOf(result.profileUrn);
+    if (updated.length === 1 && (store.connectIntent || status === 'not-connected' || status === 'pending')) {
+      void handleTransitionToThread(convId, updated);
+      return;
+    }
+
     setTimeout(() => inputRef.current?.focus(), 0);
   };
 
@@ -283,12 +341,12 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
     } catch {}
   };
 
-  const handleTransitionToThread = async () => {
-    if (!draftConvId || recipients.length === 0) return;
+  const handleTransitionToThread = async (convId = draftConvId, recips = recipients) => {
+    if (!convId || recips.length === 0) return;
     const store = useUIStore.getState();
 
     // Check if there's an existing conversation with these exact participants
-    const recipientUrnSet = new Set(recipients.map((r) => r.profileUrn));
+    const recipientUrnSet = new Set(recips.map((r) => r.profileUrn));
     const allConversations = await db.conversations.toArray();
 
     let existingConv: Conversation | null = null;
@@ -307,13 +365,13 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
 
     if (existingConv) {
       // Found existing conversation — clean up draft and navigate to it
-      await cleanupDraft(draftConvId);
+      await cleanupDraft(convId);
       store.setComposeNewActive(false);
       store.setSelectedConversationId(existingConv.id);
     } else {
       // No existing conversation — keep draft, user will compose from scratch
       store.setComposeNewActive(false);
-      store.setSelectedConversationId(draftConvId);
+      store.setSelectedConversationId(convId);
     }
 
     // Focus the compose textarea after ThreadView mounts
@@ -397,7 +455,7 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
                 e.preventDefault();
                 setQuery('');
                 setResults([]);
-                handleTransitionToThread();
+                void handleTransitionToThread();
               } else if (e.key === 'ArrowDown') {
                 e.preventDefault();
                 // Clamp at 0: with an empty list, min(i+1, -1) drove the index
@@ -412,7 +470,7 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
                 handleSelectRecipient(results[selectedIdx]);
               } else if (e.key === 'Enter' && results.length === 0 && recipients.length > 0) {
                 e.preventDefault();
-                handleTransitionToThread();
+                void handleTransitionToThread();
               } else if (e.key === 'Backspace' && !query && recipients.length > 0) {
                 e.preventDefault();
                 handleRemoveRecipient(recipients.length - 1);
@@ -433,6 +491,7 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
               <TypeaheadRow
                 key={r.profileUrn}
                 result={r}
+                status={statusOf(r.profileUrn)}
                 selected={i === selectedIdx}
                 onSelect={() => handleSelectRecipient(r)}
                 onMouseEnter={() => setSelectedIdx(i)}
@@ -462,8 +521,10 @@ function TypeaheadRow({
   selected,
   onSelect,
   onMouseEnter,
+  status,
 }: {
   result: TypeaheadResult;
+  status: RecipientStatus | null;
   selected: boolean;
   onSelect: () => void;
   onMouseEnter: () => void;
@@ -499,6 +560,14 @@ function TypeaheadRow({
           <p className="truncate text-xs text-fg-muted">{result.headline}</p>
         )}
       </div>
+      {status && (
+        <span
+          data-testid="recipient-status"
+          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${STATUS_STYLE[status]}`}
+        >
+          {STATUS_LABEL[status]}
+        </span>
+      )}
     </button>
   );
 }

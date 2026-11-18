@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-// New message to someone you're not connected to: the New connection switch
-// turns the reply box into a connection request with an optional note. Off,
-// it's the InMail it always was. "New request" and ⌘K open the same flow
-// with the switch already on.
+// New message to one person you're not connected to: two equal choices,
+// Message (InMail) or New connection (a request with an optional note). On the
+// Message side, "Also send a connection request" sends both: the InMail first,
+// then a request without a note. ⌘K opens the same flow on New connection.
 import '../dom-setup';
 
 import Dexie from 'dexie';
@@ -12,7 +12,7 @@ import { settleOptimistic } from '../helpers/settle';
 import { makeConversation } from '../fixtures/factories';
 import { useUIStore } from '@/store/ui-store';
 import { setLocalStore } from '../mocks/chrome';
-import { addSentInvitation, resetSentInvitationsCache } from '@/hooks/useSentInvitations';
+import { resetSentInvitationsCache } from '@/hooks/useSentInvitations';
 import { useNewConnection } from '@/hooks/useNewConnection';
 import { ComposeBox } from '@/components/thread/ComposeBox';
 import { AiDraftBubble } from '@/components/thread/AiDraftBubble';
@@ -37,6 +37,8 @@ vi.mock('@/hooks/useReplySuggestions', () => ({
 }));
 
 const LENA = 'urn:li:fsd_profile:LENA';
+/** What LinkedIn lists on Sent (pending requests). */
+let linkedInSent: any[] = [];
 
 function Harness({ id }: { id: string }) {
   const connect = useNewConnection(id);
@@ -60,7 +62,9 @@ async function renderDraft(opts: { urns?: string[]; names?: string[]; id?: strin
   });
 }
 
-const theSwitch = () => screen.findByRole('switch', { name: /New connection/i });
+const messageChoice = () => screen.findByRole('radio', { name: 'Message (InMail)' });
+const connectChoice = () => screen.findByRole('radio', { name: 'New connection' });
+const sentTypes = () => bridge.mock.calls.map((c) => c[0].type);
 
 beforeEach(async () => {
   testDb = new Dexie(`NewConn_${Date.now()}_${Math.random()}`);
@@ -68,66 +72,81 @@ beforeEach(async () => {
   await testDb.open();
   setLocalStore('connectRequestLog', []);
   resetSentInvitationsCache(); // a request sent in one test is pending in the next otherwise
+  linkedInSent = [];
   bridge.mockReset();
-  bridge.mockImplementation(async (m: any) =>
-    m.type === 'SEND_INVITATION'
-      ? { success: true, data: { invitationId: 'inv-1', invitee: { name: 'Lena Ortiz' } } }
-      : { success: true, data: { conversationId: 'real-1' } },
+  bridge.mockImplementation(async (m: any) => {
+    if (m.type === 'SEND_INVITATION') return { success: true, data: { invitationId: 'inv-1', invitee: { name: 'Lena Ortiz' } } };
+    if (m.type === 'FETCH_SENT_INVITATIONS') return { success: true, data: { invitations: linkedInSent, complete: true } };
+    return { success: true, data: { conversationId: 'real-1' } };
+  });
+  act(() =>
+    useUIStore.setState({
+      toast: null, newConnectionDrafts: {}, connectIntent: false, composeNewActive: true,
+      activeSection: 'inbox', focusSentInvitationId: null,
+    }),
   );
-  act(() => useUIStore.setState({ toast: null, newConnectionDrafts: {}, connectIntent: false, composeNewActive: true }));
 });
 afterEach(async () => {
   await settleOptimistic(testDb);
   if (testDb) { testDb.close(); await Dexie.delete(testDb.name); }
 });
 
-it('starts off: the draft is the InMail it always was', async () => {
+it('starts on Message: the InMail it always was, with New connection beside it', async () => {
   await renderDraft();
-  const sw = await theSwitch();
-  expect(sw).toHaveAttribute('aria-checked', 'false');
+  expect(await messageChoice()).toHaveAttribute('aria-checked', 'true');
+  expect(await connectChoice()).toHaveAttribute('aria-checked', 'false');
   expect(screen.getByText(/uses one InMail credit/i)).toBeInTheDocument();
+  expect(screen.getByLabelText('InMail subject')).toBeInTheDocument();
   expect(screen.getByPlaceholderText('Reply...')).toBeInTheDocument();
 });
 
-it('on: a note box with a 300 counter, no files, no subject, and Send request', async () => {
+it('New connection: its own card, a note box with a 300 counter, no files, no subject, and Send request', async () => {
   await renderDraft();
-  fireEvent.click(await theSwitch());
+  fireEvent.click(await connectChoice());
 
+  expect(screen.getByText('Connection request')).toBeInTheDocument();
   expect(screen.queryByText(/InMail credit/i)).not.toBeInTheDocument();
   expect(screen.queryByLabelText(/InMail subject/i)).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Attach a file')).not.toBeInTheDocument();
   expect(screen.getByPlaceholderText('Add a note (optional)…')).toBeInTheDocument();
   expect(screen.getByTestId('note-counter')).toHaveTextContent('0/300');
   expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled();
+
+  // And back.
+  fireEvent.click(await messageChoice());
+  expect(screen.getByText(/uses one InMail credit/i)).toBeInTheDocument();
 });
 
-it('sends the request with the note, closes the draft and says so', async () => {
+it('sends the request with the note, then lands on Connections › Sent with it selected', async () => {
   await renderDraft();
-  fireEvent.click(await theSwitch());
+  fireEvent.click(await connectChoice());
   fireEvent.change(screen.getByLabelText('Connection request note'), { target: { value: '  Hi Lena, would love to connect.  ' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send request' }));
 
   await waitFor(() => expect(useUIStore.getState().toast?.message).toBe('Connection request sent to Lena Ortiz'));
   const calls = bridge.mock.calls.map((c) => c[0]);
   expect(calls).toContainEqual({ type: 'SEND_INVITATION', profileUrn: LENA, note: 'Hi Lena, would love to connect.' });
-  expect(calls.some((c) => c.type === 'CREATE_CONVERSATION')).toBe(false);
+  expect(sentTypes()).not.toContain('CREATE_CONVERSATION');
   expect(await testDb.conversations.get('draft-lena')).toBeUndefined();
-  expect(useUIStore.getState().composeNewActive).toBe(false);
+  const s = useUIStore.getState();
+  expect(s.composeNewActive).toBe(false);
+  expect(s.activeSection).toBe('sentInvitations');
+  expect(s.focusSentInvitationId).toBe('inv-1');
 });
 
 it('Enter sends the request, not an InMail', async () => {
   await renderDraft();
-  fireEvent.click(await theSwitch());
+  fireEvent.click(await connectChoice());
   await act(async () => {
     document.dispatchEvent(new CustomEvent('inflow:send'));
   });
-  await waitFor(() => expect(bridge.mock.calls.some((c) => c[0].type === 'SEND_INVITATION')).toBe(true));
-  expect(bridge.mock.calls.some((c) => c[0].type === 'CREATE_CONVERSATION')).toBe(false);
+  await waitFor(() => expect(sentTypes()).toContain('SEND_INVITATION'));
+  expect(sentTypes()).not.toContain('CREATE_CONVERSATION');
 });
 
 it('counter: amber past 200 (free accounts), red and refused past 300', async () => {
   await renderDraft();
-  fireEvent.click(await theSwitch());
+  fireEvent.click(await connectChoice());
   const box = screen.getByLabelText('Connection request note');
 
   fireEvent.change(box, { target: { value: 'x'.repeat(201) } });
@@ -140,40 +159,46 @@ it('counter: amber past 200 (free accounts), red and refused past 300', async ()
 });
 
 it("keeps the note when LinkedIn says no, and shows LinkedIn's reason", async () => {
-  bridge.mockImplementation(async () => ({ success: false, error: 'You have reached the weekly invitation limit.' }));
+  bridge.mockImplementation(async (m: any) =>
+    m.type === 'FETCH_SENT_INVITATIONS'
+      ? { success: true, data: { invitations: [], complete: true } }
+      : { success: false, error: 'You have reached the weekly invitation limit.' },
+  );
   await renderDraft();
-  fireEvent.click(await theSwitch());
+  fireEvent.click(await connectChoice());
   fireEvent.change(screen.getByLabelText('Connection request note'), { target: { value: 'Hi Lena' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send request' }));
 
   await waitFor(() => expect(useUIStore.getState().toast?.message).toMatch(/weekly invitation limit/));
   expect(screen.getByLabelText('Connection request note')).toHaveValue('Hi Lena');
   expect(await testDb.conversations.get('draft-lena')).toBeDefined();
+  expect(useUIStore.getState().activeSection).toBe('inbox');
 });
 
-it('no switch for a connection, or for a message to several people', async () => {
+it('no choice for a connection', async () => {
   await testDb.connections.put({
     profileUrn: 'urn:li:fsd_profile:FRIEND', connectionUrn: 'c', connectedAt: 1, publicId: '',
     firstName: 'Sam', lastName: 'Reyes', fullName: 'Sam Reyes', headline: '', pictureUrl: '', syncedAt: 0,
   });
   await renderDraft({ id: 'draft-friend', urns: ['urn:li:fsd_profile:FRIEND'], names: ['Sam Reyes'] });
-  expect(screen.queryByRole('switch', { name: /New connection/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole('radio', { name: 'New connection' })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Also send a connection request/)).not.toBeInTheDocument();
 });
 
-it('no switch for several people at once', async () => {
+it('no choice for several people at once', async () => {
   await renderDraft({ id: 'draft-two', urns: [LENA, 'urn:li:fsd_profile:KIT'], names: ['Lena Ortiz', 'Kit Moreno'] });
-  expect(screen.queryByRole('switch', { name: /New connection/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole('radio', { name: 'New connection' })).not.toBeInTheDocument();
 });
 
-it('a request already pending: the switch is there but off, and says why', async () => {
-  addSentInvitation({ id: 'p1', toUrn: 'urn:li:fsd_profile:OWEN', name: 'Owen Pratt', headline: '', pictureUrl: '', publicId: '', message: '', sentAt: 1 });
+it('a request already pending: New connection and "also send" are off, and say why', async () => {
+  linkedInSent = [{ id: 'p1', toUrn: 'urn:li:fsd_profile:OWEN', name: 'Owen Pratt', headline: '', pictureUrl: '', publicId: '', message: '', sentAt: 1 }];
   await renderDraft({ id: 'draft-owen', urns: ['urn:li:fsd_profile:OWEN'], names: ['Owen Pratt'] });
-  const sw = await theSwitch();
-  expect(sw).toBeDisabled();
+  await waitFor(async () => expect(await connectChoice()).toBeDisabled());
+  expect(screen.getByRole('checkbox', { name: /Also send a connection request/ })).toBeDisabled();
   expect(screen.getByText(/already pending/i)).toBeInTheDocument();
 });
 
-it('"New request" and ⌘K open New message with the switch starting on', async () => {
+it('⌘K opens New message with New connection chosen', async () => {
   const actions = { openConnectRequest: () => useUIStore.getState().openConnectRequest() };
   const cmd = buildCommands(
     { currentTheme: 'light', isDemoActive: false, aiSuggestionsEnabled: true, inboxLabels: undefined, inboxSectionLabel: undefined, selectedInOther: false, ...actions } as any,
@@ -185,8 +210,70 @@ it('"New request" and ⌘K open New message with the switch starting on', async 
   expect(s.connectIntent).toBe(true);
 
   await renderDraft();
-  expect(await theSwitch()).toHaveAttribute('aria-checked', 'true');
+  expect(await connectChoice()).toHaveAttribute('aria-checked', 'true');
   expect(useUIStore.getState().connectIntent).toBe(false); // spent on this draft
+});
+
+describe('InMail and a connection request together', () => {
+  it('sends the InMail, then a request without a note', async () => {
+    await renderDraft();
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Also send a connection request/ }));
+    fireEvent.change(screen.getByPlaceholderText('Reply...'), { target: { value: 'Hi Lena — a quick intro.' } });
+    await act(async () => {
+      document.dispatchEvent(new CustomEvent('inflow:send'));
+    });
+
+    await waitFor(() => expect(useUIStore.getState().toast?.message).toBe('InMail and connection request sent to Lena Ortiz'));
+    const calls = bridge.mock.calls.map((c) => c[0]).filter((c) => c.type !== 'FETCH_SENT_INVITATIONS');
+    const create = calls.findIndex((c) => c.type === 'CREATE_CONVERSATION');
+    const invite = calls.findIndex((c) => c.type === 'SEND_INVITATION');
+    expect(create).toBeGreaterThanOrEqual(0);
+    expect(invite).toBeGreaterThan(create);
+    expect(calls[create]).toMatchObject({ recipientUrns: [LENA], body: 'Hi Lena — a quick intro.', inMail: { subject: '' } });
+    expect(calls[invite]).toEqual({ type: 'SEND_INVITATION', profileUrn: LENA });
+  });
+
+  it("the InMail stands when the request is refused, and says why the request didn't go", async () => {
+    bridge.mockImplementation(async (m: any) => {
+      if (m.type === 'SEND_INVITATION') return { success: false, error: 'You have reached the weekly invitation limit.' };
+      if (m.type === 'FETCH_SENT_INVITATIONS') return { success: true, data: { invitations: [], complete: true } };
+      return { success: true, data: { conversationId: 'real-1' } };
+    });
+    await renderDraft();
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Also send a connection request/ }));
+    fireEvent.change(screen.getByPlaceholderText('Reply...'), { target: { value: 'Hi Lena' } });
+    await act(async () => {
+      document.dispatchEvent(new CustomEvent('inflow:send'));
+    });
+    await waitFor(() => expect(useUIStore.getState().toast?.message).toMatch(/^InMail sent · request not sent: .*weekly invitation limit/));
+    expect(sentTypes()).toContain('CREATE_CONVERSATION');
+  });
+
+  it('no request when the box is left unticked', async () => {
+    await renderDraft();
+    fireEvent.change(await screen.findByPlaceholderText('Reply...'), { target: { value: 'Hi Lena' } });
+    await act(async () => {
+      document.dispatchEvent(new CustomEvent('inflow:send'));
+    });
+    await waitFor(() => expect(sentTypes()).toContain('CREATE_CONVERSATION'));
+    expect(sentTypes()).not.toContain('SEND_INVITATION');
+  });
+
+  it("a failed InMail sends no request", async () => {
+    bridge.mockImplementation(async (m: any) => {
+      if (m.type === 'CREATE_CONVERSATION') return { success: false, error: 'No InMail credits left.' };
+      if (m.type === 'FETCH_SENT_INVITATIONS') return { success: true, data: { invitations: [], complete: true } };
+      return { success: true, data: { invitationId: 'inv-1' } };
+    });
+    await renderDraft();
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Also send a connection request/ }));
+    fireEvent.change(screen.getByPlaceholderText('Reply...'), { target: { value: 'Hi Lena' } });
+    await act(async () => {
+      document.dispatchEvent(new CustomEvent('inflow:send'));
+    });
+    await waitFor(() => expect(useUIStore.getState().toast?.message).toBe('No InMail credits left.'));
+    expect(sentTypes()).not.toContain('SEND_INVITATION');
+  });
 });
 
 describe('AI note', () => {

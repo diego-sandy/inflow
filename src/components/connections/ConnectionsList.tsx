@@ -394,25 +394,34 @@ export function ConnectionsList() {
               </>
             )}
           </div>
+          {/* AI categorize: the sparkle and a small switch; hover says what it does. */}
           {aiAvailable && (
             <button
               type="button"
+              role="switch"
               onClick={() => setCategorizeMode(categorizeMode === 'auto' ? 'manual' : 'auto')}
-              aria-pressed={categorizeMode === 'auto'}
-              aria-label={`AI auto-categorize ${categorizeMode === 'auto' ? 'on' : 'off'}`}
+              aria-checked={categorizeMode === 'auto'}
+              aria-label="AI categorize"
               title={
                 categorizeMode === 'auto'
-                  ? 'AI auto-categorize is ON — new connections are tagged automatically. Click to switch to manual.'
-                  : 'AI auto-categorize is OFF — nothing runs until you ask. Click to turn on.'
+                  ? 'AI categorize: on. New connections get a role and interests automatically. Turn off to run it only when you ask.'
+                  : 'AI categorize: off. Nothing runs until you ask. Turn on to tag new connections automatically.'
               }
-              className={`flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset transition-colors ${
-                categorizeMode === 'auto'
-                  ? 'bg-blue-500/15 text-blue-300 ring-blue-500/30 hover:bg-blue-500/25'
-                  : 'text-fg-muted ring-edge hover:text-fg-secondary'
-              }`}
+              className="flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 ring-1 ring-inset ring-edge transition-colors hover:bg-surface-hover"
             >
-              <SparkleIcon className="h-3 w-3" />
-              {categorizeMode === 'auto' ? 'Auto' : 'Manual'}
+              <SparkleIcon className={`h-3 w-3 ${categorizeMode === 'auto' ? 'text-blue-600 dark:text-blue-400' : 'text-fg-muted'}`} />
+              <span
+                aria-hidden
+                className={`relative inline-flex h-3 w-[22px] shrink-0 items-center rounded-full transition-colors ${
+                  categorizeMode === 'auto' ? 'bg-blue-600' : 'bg-surface-input ring-1 ring-inset ring-edge'
+                }`}
+              >
+                <span
+                  className={`inline-block h-2 w-2 transform rounded-full bg-white shadow transition-transform ${
+                    categorizeMode === 'auto' ? 'translate-x-3' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
             </button>
           )}
           {aiAvailable && !categorizing && uncategorized > 0 && (
@@ -420,11 +429,22 @@ export function ConnectionsList() {
               type="button"
               onClick={categorizeNow}
               title={`Categorize ${uncategorized} uncategorized connection${uncategorized === 1 ? '' : 's'}`}
-              className="cursor-pointer rounded-md bg-blue-500/15 px-2 py-0.5 text-[11px] font-medium text-blue-700 ring-1 ring-inset ring-blue-500/30 transition-colors hover:bg-blue-500/25 dark:text-blue-300"
+              className="cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-medium text-blue-700 ring-1 ring-inset ring-edge transition-colors hover:bg-surface-hover dark:text-blue-300"
             >
               Categorize {uncategorized}
             </button>
           )}
+          <span aria-hidden className="mx-0.5 h-4 w-px bg-edge" />
+          {/* Ask someone new to connect: New message, on Connection request. */}
+          <button
+            type="button"
+            onClick={() => useUIStore.getState().openConnectRequest()}
+            title="Send a connection request to someone new"
+            className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-fg-strong ring-1 ring-inset ring-edge transition-colors hover:bg-surface-hover"
+          >
+            <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14" /></svg>
+            Add
+          </button>
         </div>
       </div>
 

@@ -21,15 +21,15 @@ All notable changes to inflow are documented here. This project follows
   Claude InMail still needs you to confirm the person. AI Chat only reads.
 - **Connection requests** — New message search now labels everyone
   **Connection**, **Not connected** or **Request pending**. Pick someone you're
-  not connected to and you go straight to writing, with two choices side by
-  side: **Message (InMail)** or **New connection**. New connection makes the
-  box the request's note (optional, with a counter that turns amber past the
-  200 characters free accounts get and stops at Premium's 300), and AI writes
-  the note the same way it writes messages, aiming under 200. On the InMail
-  side, "Also send a connection request" sends both: the InMail first, then a
+  not connected to and you go straight to writing, with a small "Send as
+  **InMail** | **Connection request**" line above the box. Connection request
+  makes the box the request's note (optional, with a counter that turns amber
+  past the 200 characters free accounts get and stops at Premium's 300), and AI
+  writes the note the same way it writes messages, aiming under 200. With
+  InMail, "Also send a connection request" sends both: the InMail first, then a
   request without a note. After sending a request you land on Connections ›
-  Sent with it selected. "Send a connection request" in ⌘K starts on New
-  connection. Claude can send them too once "Send connection requests" is on
+  Sent with it selected. **+ Add** on the Connections page and "Send a
+  connection request" in ⌘K start on Connection request. Claude can send them too once "Send connection requests" is on
   in Settings › AI › Claude, at most 15 a day and 80 a week, counting the
   ones you send.
 - **Review queue** — drafts and scheduled messages in a split view: the queue

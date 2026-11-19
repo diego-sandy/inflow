@@ -98,10 +98,13 @@ it('toasts when a categorization pass completes', () => {
   expect(useUIStore.getState().toast?.message).toMatch(/Categorized 5 connections/i);
 });
 
-it('toggles AI auto/manual from the header', () => {
+it('toggles AI categorize from the header: a sparkle and a switch, explained on hover', () => {
   mockConnections = [conn];
   render(<ConnectionsList />);
-  const toggle = screen.getByRole('button', { name: /auto-categorize on/i });
+  const toggle = screen.getByRole('switch', { name: 'AI categorize' });
+  expect(toggle).toHaveAttribute('aria-checked', 'true');
+  expect(toggle).toHaveAttribute('title', expect.stringMatching(/^AI categorize: on\. New connections get a role and interests automatically/));
+  expect(toggle).not.toHaveTextContent(/Auto|Manual/);
   fireEvent.click(toggle);
   expect(setMode).toHaveBeenCalledWith('manual');
 });
@@ -110,7 +113,20 @@ it('reflects manual mode in the header toggle', () => {
   mode = 'manual';
   mockConnections = [conn];
   render(<ConnectionsList />);
-  expect(screen.getByRole('button', { name: /auto-categorize off/i })).toBeInTheDocument();
+  const toggle = screen.getByRole('switch', { name: 'AI categorize' });
+  expect(toggle).toHaveAttribute('aria-checked', 'false');
+  expect(toggle).toHaveAttribute('title', expect.stringMatching(/^AI categorize: off/));
+});
+
+it('+ Add opens New message on Connection request', () => {
+  mockConnections = [conn];
+  act(() => useUIStore.setState({ activeSection: 'connections', composeNewActive: false, connectIntent: false }));
+  render(<ConnectionsList />);
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+  const s = useUIStore.getState();
+  expect(s.activeSection).toBe('inbox');
+  expect(s.composeNewActive).toBe(true);
+  expect(s.connectIntent).toBe(true);
 });
 
 it('shows a "Categorize N" button when people are uncategorized and triggers it', () => {

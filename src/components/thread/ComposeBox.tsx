@@ -785,87 +785,54 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
           }}
         />
 
-        {/* One person you're not connected to: two equal choices, Message
-            (an InMail) or New connection (a request with an optional note). */}
-        {connect?.target && (
-          <div role="radiogroup" aria-label="Send as" className="mb-2 grid grid-cols-2 gap-1 rounded-lg bg-surface-input p-0.5 ring-1 ring-inset ring-edge">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={!connectOn}
-              onClick={() => connect.setOn(false)}
-              className={`cursor-pointer rounded-md px-2 py-1 text-xs font-medium transition-colors ${
-                !connectOn ? 'bg-surface text-fg-strong shadow-sm ring-1 ring-inset ring-amber-500/40' : 'text-fg-muted hover:text-fg-strong'
-              }`}
-            >
-              Message (InMail)
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={connectOn}
-              onClick={() => connect.setOn(true)}
-              disabled={!!connect.blocked}
-              title={connect.blocked ?? undefined}
-              className={`cursor-pointer rounded-md px-2 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                connectOn ? 'bg-surface text-fg-strong shadow-sm ring-1 ring-inset ring-blue-500/40' : 'text-fg-muted hover:text-fg-strong'
-              }`}
-            >
-              New connection
-            </button>
-          </div>
-        )}
-
-        {/* InMail: the recipient is not a connection, so this goes out as a
-            Premium InMail with a subject and costs one credit. Say so plainly
-            before they send rather than after. */}
-        {inMailTo && !connectOn && (
-          <div className="mb-2 rounded-xl border border-amber-500/40 bg-amber-500/5 p-2">
-            <div className="flex items-start gap-2 px-0.5">
-              <span className="shrink-0 rounded-full bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                InMail
-              </span>
-              <span className="min-w-0 flex-1 text-[11px] leading-5 text-fg-muted">
-                {inMailTo} is not a connection. Sending uses one InMail credit.
-              </span>
-            </div>
-            <input
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              placeholder="Subject (optional)"
-              aria-label="InMail subject"
-              maxLength={200}
-              className="mt-1.5 w-full rounded-lg bg-surface px-2.5 py-1.5 text-sm text-fg-strong ring-1 ring-inset ring-edge outline-none placeholder:text-fg-faint focus:ring-blue-500/40"
-            />
-            {connect?.target && (
-              <label
-                className={`mt-1.5 flex items-center gap-2 px-0.5 text-xs ${connect.blocked ? 'cursor-not-allowed text-fg-faint' : 'cursor-pointer text-fg-secondary'}`}
-                title={connect.blocked ?? 'Sent right after the InMail, without a note'}
-              >
-                <input
-                  type="checkbox"
-                  checked={connect.alsoRequest}
-                  disabled={!!connect.blocked}
-                  onChange={(e) => connect.setAlsoRequest(e.target.checked)}
-                  className="h-3.5 w-3.5 cursor-pointer accent-blue-600 disabled:cursor-not-allowed"
-                />
-                <span>Also send a connection request</span>
-                <span className="min-w-0 flex-1 truncate text-[11px] text-fg-muted">
-                  {connect.blocked ?? '· no note, your InMail says it'}
-                </span>
-              </label>
+        {/* Someone you're not connected to can get an InMail (a subject, one
+            credit) or a connection request (an optional note). One quiet line
+            says which, and what it costs, before anything is sent. */}
+        {(connect?.target || inMailTo) && (
+          <div className="mb-1.5 flex min-w-0 items-center gap-2 px-1 text-[11px] text-fg-muted">
+            {connect?.target ? (
+              <>
+                <span className="shrink-0">Send as</span>
+                <div role="radiogroup" aria-label="Send as" className="inline-flex shrink-0 overflow-hidden rounded-md ring-1 ring-inset ring-edge">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={!connectOn}
+                    onClick={() => connect.setOn(false)}
+                    className={`cursor-pointer px-2 py-0.5 text-[11px] transition-colors ${
+                      !connectOn ? 'bg-surface-hover font-medium text-fg-strong' : 'text-fg-muted hover:text-fg-strong'
+                    }`}
+                  >
+                    InMail
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={connectOn}
+                    onClick={() => connect.setOn(true)}
+                    disabled={!!connect.blocked}
+                    title={connect.blocked ?? `Ask ${connect.target.name} to connect, with an optional note`}
+                    className={`cursor-pointer border-l border-edge px-2 py-0.5 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                      connectOn ? 'bg-surface-hover font-medium text-fg-strong' : 'text-fg-muted hover:text-fg-strong'
+                    }`}
+                  >
+                    Connection request
+                  </button>
+                </div>
+              </>
+            ) : (
+              <span className="shrink-0 font-medium text-amber-700 dark:text-amber-300">InMail</span>
             )}
-          </div>
-        )}
-
-        {/* Connection request: the box below is its note (optional, 300 max). */}
-        {connect?.target && connectOn && (
-          <div className="mb-2 flex items-start gap-2 rounded-xl border border-blue-500/40 bg-blue-500/5 px-2.5 py-2">
-            <span className="shrink-0 rounded-full bg-blue-500/20 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300">
-              Connection request
-            </span>
-            <span className="min-w-0 flex-1 text-[11px] leading-5 text-fg-muted">
-              Asks {connect.target.name} to connect. The note is optional; it lands on Connections › Sent.
+            <span
+              className="min-w-0 flex-1 truncate text-right"
+              data-testid="send-as-note"
+              title={connectOn ? undefined : `${inMailTo ?? 'They'} isn't a connection, so this goes as an InMail`}
+            >
+              {connectOn
+                ? 'Shows on Connections › Sent'
+                : connect?.target
+                  ? 'Uses 1 InMail credit'
+                  : `${inMailTo ?? 'They'} isn't a connection · uses 1 InMail credit`}
             </span>
           </div>
         )}
@@ -873,6 +840,18 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
         {/* Unified composer field: attachments, textarea, and a slim action row
             all share one rounded surface (iMessage / Slack style). */}
         <div className="rounded-2xl bg-surface-input px-2.5 pb-1.5 pt-2 ring-1 ring-inset ring-ring-muted transition-colors focus-within:ring-blue-500/50">
+          {/* InMail subject: the first line of the message, as in an email. */}
+          {inMailTo && !connectOn && (
+            <input
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              placeholder="Subject (optional)"
+              aria-label="InMail subject"
+              maxLength={200}
+              className="mb-1 w-full border-b border-edge bg-transparent px-1.5 pb-1.5 text-sm text-fg-strong outline-none placeholder:text-fg-faint"
+            />
+          )}
+
           {/* Attachment previews */}
           {attachments.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2 px-0.5">
@@ -1167,6 +1146,25 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
                 </span>
               </span>
             ) : null)}
+
+            {/* InMail plus a request: sent right after the InMail, no note. */}
+            {connect?.target && !connectOn && (
+              <label
+                className={`ml-1 flex min-w-0 items-center gap-1.5 text-[11px] ${connect.blocked ? 'cursor-not-allowed text-fg-faint' : 'cursor-pointer text-fg-muted hover:text-fg-secondary'}`}
+                title={connect.blocked ?? 'Also asks them to connect, right after the InMail, without a note (the InMail says it)'}
+              >
+                <input
+                  type="checkbox"
+                  checked={connect.alsoRequest}
+                  disabled={!!connect.blocked}
+                  onChange={(e) => connect.setAlsoRequest(e.target.checked)}
+                  className="h-3 w-3 shrink-0 cursor-pointer accent-blue-600 disabled:cursor-not-allowed"
+                />
+                <span className="truncate">
+                  Also send a connection request{connect.blocked ? ' · already pending' : ''}
+                </span>
+              </label>
+            )}
 
             <div className="flex-1" />
 

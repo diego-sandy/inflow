@@ -405,7 +405,7 @@ export function NewMessageComposer({ draftConversation, composeRef }: NewMessage
     <div className="flex h-full flex-col">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-edge px-4 py-3">
-        <h2 className="text-sm font-semibold text-fg-strong">{connectIntent ? 'New connection request' : 'New message'}</h2>
+        <h2 className="text-sm font-semibold text-fg-strong">{connectIntent ? 'Add connection' : 'New message'}</h2>
         {draftConvId ? (
           <button
             onClick={handleDiscard}

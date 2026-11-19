@@ -62,7 +62,7 @@ async function renderDraftTo(urn: string, name: string, isConnection: boolean) {
 
 it('warns about the credit and offers a subject when the recipient is not a connection', async () => {
   await renderDraftTo('urn:li:fsd_profile:STRANGER', 'Theo Marsh', false);
-  expect(await screen.findByText(/uses one InMail credit/i)).toBeInTheDocument();
+  expect(await screen.findByText(/uses 1 InMail credit/i)).toBeInTheDocument();
   expect(screen.getByLabelText(/InMail subject/i)).toBeInTheDocument();
 });
 

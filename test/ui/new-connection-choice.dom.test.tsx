@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-// New message to one person you're not connected to: two equal choices,
-// Message (InMail) or New connection (a request with an optional note). On the
-// Message side, "Also send a connection request" sends both: the InMail first,
-// then a request without a note. ⌘K opens the same flow on New connection.
+// New message to one person you're not connected to: a small "Send as InMail |
+// Connection request" line above the box. On InMail, "Also send a connection
+// request" (in the box's bottom row) sends both: the InMail first, then a
+// request without a note. Connections › + Add and ⌘K start on Connection request.
 import '../dom-setup';
 
 import Dexie from 'dexie';
@@ -62,8 +62,8 @@ async function renderDraft(opts: { urns?: string[]; names?: string[]; id?: strin
   });
 }
 
-const messageChoice = () => screen.findByRole('radio', { name: 'Message (InMail)' });
-const connectChoice = () => screen.findByRole('radio', { name: 'New connection' });
+const messageChoice = () => screen.findByRole('radio', { name: 'InMail' });
+const connectChoice = () => screen.findByRole('radio', { name: 'Connection request' });
 const sentTypes = () => bridge.mock.calls.map((c) => c[0].type);
 
 beforeEach(async () => {
@@ -91,20 +91,20 @@ afterEach(async () => {
   if (testDb) { testDb.close(); await Dexie.delete(testDb.name); }
 });
 
-it('starts on Message: the InMail it always was, with New connection beside it', async () => {
+it('starts on InMail, with the subject as the first line of the box', async () => {
   await renderDraft();
   expect(await messageChoice()).toHaveAttribute('aria-checked', 'true');
   expect(await connectChoice()).toHaveAttribute('aria-checked', 'false');
-  expect(screen.getByText(/uses one InMail credit/i)).toBeInTheDocument();
+  expect(screen.getByText(/uses 1 InMail credit/i)).toBeInTheDocument();
   expect(screen.getByLabelText('InMail subject')).toBeInTheDocument();
   expect(screen.getByPlaceholderText('Reply...')).toBeInTheDocument();
 });
 
-it('New connection: its own card, a note box with a 300 counter, no files, no subject, and Send request', async () => {
+it('Connection request: a note box with a 300 counter, no files, no subject, and Send request', async () => {
   await renderDraft();
   fireEvent.click(await connectChoice());
 
-  expect(screen.getByText('Connection request')).toBeInTheDocument();
+  expect(screen.getByTestId('send-as-note')).toHaveTextContent('Shows on Connections › Sent');
   expect(screen.queryByText(/InMail credit/i)).not.toBeInTheDocument();
   expect(screen.queryByLabelText(/InMail subject/i)).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Attach a file')).not.toBeInTheDocument();
@@ -114,7 +114,7 @@ it('New connection: its own card, a note box with a 300 counter, no files, no su
 
   // And back.
   fireEvent.click(await messageChoice());
-  expect(screen.getByText(/uses one InMail credit/i)).toBeInTheDocument();
+  expect(screen.getByText(/uses 1 InMail credit/i)).toBeInTheDocument();
 });
 
 it('sends the request with the note, then lands on Connections › Sent with it selected', async () => {
@@ -181,16 +181,16 @@ it('no choice for a connection', async () => {
     firstName: 'Sam', lastName: 'Reyes', fullName: 'Sam Reyes', headline: '', pictureUrl: '', syncedAt: 0,
   });
   await renderDraft({ id: 'draft-friend', urns: ['urn:li:fsd_profile:FRIEND'], names: ['Sam Reyes'] });
-  expect(screen.queryByRole('radio', { name: 'New connection' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('radio', { name: 'Connection request' })).not.toBeInTheDocument();
   expect(screen.queryByText(/Also send a connection request/)).not.toBeInTheDocument();
 });
 
 it('no choice for several people at once', async () => {
   await renderDraft({ id: 'draft-two', urns: [LENA, 'urn:li:fsd_profile:KIT'], names: ['Lena Ortiz', 'Kit Moreno'] });
-  expect(screen.queryByRole('radio', { name: 'New connection' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('radio', { name: 'Connection request' })).not.toBeInTheDocument();
 });
 
-it('a request already pending: New connection and "also send" are off, and say why', async () => {
+it('a request already pending: Connection request and "also send" are off, and say why', async () => {
   linkedInSent = [{ id: 'p1', toUrn: 'urn:li:fsd_profile:OWEN', name: 'Owen Pratt', headline: '', pictureUrl: '', publicId: '', message: '', sentAt: 1 }];
   await renderDraft({ id: 'draft-owen', urns: ['urn:li:fsd_profile:OWEN'], names: ['Owen Pratt'] });
   await waitFor(async () => expect(await connectChoice()).toBeDisabled());
@@ -198,7 +198,7 @@ it('a request already pending: New connection and "also send" are off, and say w
   expect(screen.getByText(/already pending/i)).toBeInTheDocument();
 });
 
-it('⌘K opens New message with New connection chosen', async () => {
+it('⌘K opens New message with Connection request chosen', async () => {
   const actions = { openConnectRequest: () => useUIStore.getState().openConnectRequest() };
   const cmd = buildCommands(
     { currentTheme: 'light', isDemoActive: false, aiSuggestionsEnabled: true, inboxLabels: undefined, inboxSectionLabel: undefined, selectedInOther: false, ...actions } as any,

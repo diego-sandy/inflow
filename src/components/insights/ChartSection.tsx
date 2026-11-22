@@ -45,7 +45,7 @@ export function ChartSection({ data }: { data: ChartDatum[] }) {
             aria-pressed={type === t.type}
             title={t.label}
             className={`rounded p-1 transition-colors ${
-              type === t.type ? 'bg-blue-500/15 text-blue-300' : 'text-fg-faint hover:bg-surface-hover hover:text-fg-secondary'
+              type === t.type ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300' : 'text-fg-faint hover:bg-surface-hover hover:text-fg-secondary'
             }`}
           >
             {t.icon}

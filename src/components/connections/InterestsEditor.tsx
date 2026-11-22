@@ -56,14 +56,14 @@ export function InterestsEditor({
         </p>
         <div className="flex items-center gap-1">
         {recategorizing ? (
-          <span className="px-2 py-1 text-[11px] font-medium text-blue-300">Re-categorizing…</span>
+          <span className="px-2 py-1 text-[11px] font-medium text-blue-700 dark:text-blue-300">Re-categorizing…</span>
         ) : confirming ? (
           <span className="flex items-center gap-1 text-[11px]">
             <span className="text-fg-muted">Re-scan all {connectionCount}?</span>
             <button
               type="button"
               onClick={recategorize}
-              className="rounded-md px-2 py-1 font-medium text-amber-300 ring-1 ring-inset ring-amber-500/30 transition-colors hover:bg-amber-500/10"
+              className="rounded-md px-2 py-1 font-medium text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-500/30 transition-colors hover:bg-amber-500/10"
             >
               Confirm
             </button>
@@ -80,7 +80,7 @@ export function InterestsEditor({
             type="button"
             onClick={() => setConfirming(true)}
             disabled={!aiAvailable}
-            className="rounded-md px-2 py-1 text-[11px] font-medium text-blue-300 transition-colors hover:bg-blue-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-md px-2 py-1 text-[11px] font-medium text-blue-700 dark:text-blue-300 transition-colors hover:bg-blue-500/10 disabled:cursor-not-allowed disabled:opacity-50"
             title={aiAvailable ? `Re-run AI categorization on all ${connectionCount} connections (uses API calls)` : 'Add a Gemini API key to enable AI categorization'}
           >
             Re-categorize all
@@ -104,14 +104,14 @@ export function InterestsEditor({
         {interests.map((t) => (
           <span
             key={t}
-            className="flex items-center gap-1 rounded-full bg-blue-500/15 py-0.5 pl-2 pr-1 text-[11px] font-medium text-blue-300"
+            className="flex items-center gap-1 rounded-full bg-blue-500/15 py-0.5 pl-2 pr-1 text-[11px] font-medium text-blue-700 dark:text-blue-300"
           >
             ★ {t}
             <button
               type="button"
               onClick={() => remove(t)}
               aria-label={`Remove ${t}`}
-              className="flex h-4 w-4 items-center justify-center rounded-full text-blue-300/70 hover:bg-blue-500/20 hover:text-blue-200"
+              className="flex h-4 w-4 items-center justify-center rounded-full text-blue-700/70 dark:text-blue-300/70 hover:bg-blue-500/20 hover:text-blue-800 dark:hover:text-blue-200"
             >
               ×
             </button>

@@ -33,7 +33,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
           href={m[2]}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-blue-400 underline hover:text-blue-300"
+          className="text-blue-600 dark:text-blue-400 underline hover:text-blue-700 dark:hover:text-blue-300"
         >
           {m[1]}
         </a>

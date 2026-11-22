@@ -123,7 +123,7 @@ export function InsightsView() {
                     : 'border-transparent text-fg-muted hover:text-fg-secondary'
                 }`}
               >
-                {t.ai && <SparkleIcon className="h-3.5 w-3.5 text-blue-400" />}
+                {t.ai && <SparkleIcon className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />}
                 {t.label}
               </button>
             ))}
@@ -148,7 +148,7 @@ export function InsightsView() {
                   )}
 
                   {uncategorized > 0 && (
-                    <button onClick={() => setActiveSection('connections')} className="w-full rounded-lg bg-amber-500/10 px-4 py-2 text-left text-[13px] text-amber-300 ring-1 ring-inset ring-amber-500/20 transition-colors hover:bg-amber-500/15">
+                    <button onClick={() => setActiveSection('connections')} className="w-full rounded-lg bg-amber-500/10 px-4 py-2 text-left text-[13px] text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-500/20 transition-colors hover:bg-amber-500/15">
                       {uncategorized} of {total} not categorized yet — categorize them in Connections for complete insights.
                     </button>
                   )}

@@ -252,7 +252,7 @@ function MessageBubbleImpl({ message, grouped, isLastInGroup, senderProfileUrl =
         {canUnsend && !editing && (
           <button
             onClick={handleUnsend}
-            className={`cursor-pointer ${unsendConfirm ? 'text-red-400 font-medium' : 'text-fg-faint hover:text-fg-secondary'}`}
+            className={`cursor-pointer ${unsendConfirm ? 'text-red-600 dark:text-red-400 font-medium' : 'text-fg-faint hover:text-fg-secondary'}`}
           >
             {unsendConfirm ? 'sure?' : 'unsend'}
           </button>
@@ -442,7 +442,7 @@ function MessageBubbleImpl({ message, grouped, isLastInGroup, senderProfileUrl =
         {isMe && message.status !== 'sending' && message.status !== 'failed' && message.status !== 'queued' && isLastInGroup && !editing && (
           <div className={`mt-0.5 text-[10px] ${isMe ? 'text-right' : ''}`}>
             {message.seenAt ? (
-              <span className="text-blue-400">✓✓</span>
+              <span className="text-blue-600 dark:text-blue-400">✓✓</span>
             ) : (
               <span className="text-fg-faint">✓</span>
             )}
@@ -459,11 +459,11 @@ function MessageBubbleImpl({ message, grouped, isLastInGroup, senderProfileUrl =
             {message.status === 'failed' && (
               <div className="flex flex-col gap-0.5">
                 <div className="flex items-center gap-1.5">
-                  <button onClick={onRetry} className="cursor-pointer text-red-400 hover:text-red-300">
+                  <button onClick={onRetry} className="cursor-pointer text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300">
                     Failed — Click to retry
                   </button>
                   <span className="text-fg-faint">or</span>
-                  <button onClick={onDelete} className="cursor-pointer text-red-400 hover:text-red-300">
+                  <button onClick={onDelete} className="cursor-pointer text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300">
                     delete
                   </button>
                 </div>

@@ -49,7 +49,7 @@ export function Toast() {
               current.undoAction?.();
               dismissToast();
             }}
-            className="font-medium text-blue-400 transition-colors hover:text-blue-300"
+            className="font-medium text-blue-600 dark:text-blue-400 transition-colors hover:text-blue-700 dark:hover:text-blue-300"
           >
             Undo
             <span className="ml-1 text-xs text-fg-muted">Z</span>

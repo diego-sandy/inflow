@@ -169,7 +169,7 @@ export function ThreadHeader({ conversation }: ThreadHeaderProps) {
               <div className="my-1 border-t border-edge" />
               <button
                 onClick={() => { useUIStore.getState().setDeleteConfirmId(conversation.id); setMenuOpen(false); }}
-                className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-sm text-red-400 transition-colors hover:bg-surface-hover hover:text-red-300"
+                className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-sm text-red-600 dark:text-red-400 transition-colors hover:bg-surface-hover hover:text-red-700 dark:hover:text-red-300"
               >
                 <span>Delete Conversation</span>
                 <kbd className="rounded bg-surface px-1 py-px font-mono text-[10px] text-fg-faint ring-1 ring-ring">D</kbd>

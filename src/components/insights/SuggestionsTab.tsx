@@ -155,7 +155,7 @@ function FollowUpRow({ f }: { f: FollowUp }) {
               <button
                 onClick={draft}
                 disabled={drafting}
-                className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-blue-300 ring-1 ring-inset ring-blue-500/30 transition-colors hover:bg-blue-500/10 disabled:opacity-50"
+                className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-blue-700 dark:text-blue-300 ring-1 ring-inset ring-blue-500/30 transition-colors hover:bg-blue-500/10 disabled:opacity-50"
               >
                 <SparkleIcon className="h-3 w-3" />
                 {drafting ? 'Drafting…' : 'Draft with AI'}
@@ -248,7 +248,7 @@ export function AISuggestionsSection() {
                 {loading ? 'Analyzing…' : hasRun ? 'Refresh suggestions' : 'Get suggestions'}
               </button>
 
-              {error && <p className="text-sm text-red-400">{error}</p>}
+              {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
 
               {hasRun && !loading && (
                 <>
@@ -265,7 +265,7 @@ export function AISuggestionsSection() {
                           <button
                             key={tag}
                             onClick={() => addTag(tag)}
-                            className="flex items-center gap-1 rounded-full bg-blue-500/10 px-2.5 py-1 text-[12px] font-medium text-blue-300 ring-1 ring-inset ring-blue-500/20 transition-colors hover:bg-blue-500/20"
+                            className="flex items-center gap-1 rounded-full bg-blue-500/10 px-2.5 py-1 text-[12px] font-medium text-blue-700 dark:text-blue-300 ring-1 ring-inset ring-blue-500/20 transition-colors hover:bg-blue-500/20"
                           >
                             + {tag}
                           </button>
@@ -294,7 +294,7 @@ export function AISuggestionsSection() {
                             </div>
                             <button
                               onClick={() => applyRecat(c)}
-                              className="shrink-0 rounded-md bg-blue-500/15 px-2 py-1 text-xs font-medium text-blue-300 ring-1 ring-inset ring-blue-500/30 hover:bg-blue-500/25"
+                              className="shrink-0 rounded-md bg-blue-500/15 px-2 py-1 text-xs font-medium text-blue-700 dark:text-blue-300 ring-1 ring-inset ring-blue-500/30 hover:bg-blue-500/25"
                             >
                               Apply
                             </button>

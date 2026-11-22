@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { db } from '@/db/database';
 import { useConnectionInterests } from '@/hooks/useConnectionInterests';
+import { startMessageWith } from '@/lib/start-message';
 import { connectionProfileUrl, roleBadgeClass, interestTagClass } from './connection-format';
 import { ROLE_CATEGORIES, type ConnectionRole, type Connection } from '@/types/connection';
 
@@ -15,7 +16,7 @@ const MENU_WIDTH = 240;
 
 /**
  * Right-click menu for a connection: set its role or toggle interest tags
- * manually (and open the profile). Manual edits stamp `categorizedAt` so the
+ * manually (and message them or open the profile). Manual edits stamp `categorizedAt` so the
  * auto-categorizer won't overwrite the user's choice.
  */
 export function ConnectionContextMenu({ connection, x, y, onClose }: Props) {
@@ -95,13 +96,28 @@ export function ConnectionContextMenu({ connection, x, y, onClose }: Props) {
               onClick={() => toggleTag(tag)}
               className="flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-surface-hover"
             >
-              <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded ring-1 ring-inset ${tags.includes(tag) ? 'bg-blue-500/30 ring-blue-500/40 text-blue-200' : 'ring-edge text-transparent'}`}>✓</span>
+              <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded ring-1 ring-inset ${tags.includes(tag) ? 'bg-blue-500/30 ring-blue-500/40 text-blue-800 dark:text-blue-200' : 'ring-edge text-transparent'}`}>✓</span>
               <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset ${interestTagClass(tag)}`}>★ {tag}</span>
             </button>
           ))
         )}
 
         <div className="my-1 border-t border-edge" />
+        <button
+          role="menuitem"
+          onClick={() => {
+            void startMessageWith({
+              profileUrn: connection.profileUrn,
+              name: connection.fullName || 'Unknown',
+              pictureUrl: connection.pictureUrl,
+              headline: connection.headline,
+            });
+            onClose();
+          }}
+          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-strong"
+        >
+          Message
+        </button>
         <button
           role="menuitem"
           onClick={() => {

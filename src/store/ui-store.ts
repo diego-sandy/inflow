@@ -143,6 +143,11 @@ interface UIState {
   connectIntent: boolean;
   /** Open New message to send a connection request. */
   openConnectRequest: () => void;
+  /** A thread whose compose box should take the cursor once it mounts
+   *  (Message on a connection). ComposeBox clears it. */
+  focusComposeFor: string | null;
+  requestComposeFocus: (conversationId: string) => void;
+  clearComposeFocus: () => void;
   clearConnectIntent: () => void;
   /** Drafts (by draft conversation id) with New connection chosen. */
   newConnectionDrafts: Record<string, true>;
@@ -506,6 +511,9 @@ export const useUIStore = create<UIState>((set, get) => ({
     set({ selectedConversationId: null, composeNewActive: true, connectIntent: true });
   },
   clearConnectIntent: () => set({ connectIntent: false }),
+  focusComposeFor: null,
+  requestComposeFocus: (conversationId) => set({ focusComposeFor: conversationId }),
+  clearComposeFocus: () => set({ focusComposeFor: null }),
   newConnectionDrafts: {},
   setNewConnection: (draftId, on) =>
     set((s) => {

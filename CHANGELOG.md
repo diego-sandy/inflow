@@ -32,6 +32,12 @@ All notable changes to inflow are documented here. This project follows
   connection request" in ⌘K start on Connection request. Claude can send them too once "Send connection requests" is on
   in Settings › AI › Claude, at most 15 a day and 80 a week, counting the
   ones you send.
+- **Message a connection** — a person's page on Connections now leads with
+  **Message**: it opens your chat with them, wherever it lives, or a new
+  message already addressed to them with the cursor in the box. "You haven't
+  messaged them yet" has a **Say hi** link that does the same. In the list,
+  Enter messages the selected person and Shift+Enter opens their LinkedIn
+  profile; the right-click menu has Message too.
 - **Review queue** — drafts and scheduled messages in a split view: the queue
   on the left, the selected message in full on the right. j/k to move through
   it. Edit in place, schedule, or send; scheduled messages can send
@@ -84,6 +90,10 @@ All notable changes to inflow are documented here. This project follows
   1–4 keys still go to Primary, Other, Archive and Spam.
 
 ### Fixed
+- **Easier to read in light mode** — small blue buttons like Summarize and
+  Refresh, links, amber notices and red actions (Retry, Delete, Unsend) used
+  colors made for the dark theme, so they were faint on a light background.
+  They're darker in light mode now; the dark themes look the same.
 - **Knows when LinkedIn signed you out** — if LinkedIn ends your session on
   its side (it expired, or after a password change or security check), inflow
   now notices on the next refused request and shows the sign-in screen,

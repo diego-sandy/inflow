@@ -9,6 +9,7 @@ import { useRefreshConnection } from '@/hooks/useRefreshConnection';
 import { useUIStore } from '@/store/ui-store';
 import { db } from '@/db/database';
 import { navigateToConversation } from '@/lib/navigate-to-conversation';
+import { startMessageWith } from '@/lib/start-message';
 import { isConversationSummaryStale } from '@/lib/connection-conversation-summary';
 import { Markdown } from '@/components/common/Markdown';
 import { SparkleIcon } from '@/components/common/SparkleIcon';
@@ -77,10 +78,21 @@ export function ConnectionDetail() {
     window.open(connectionProfileUrl(connection.publicId, name), '_blank', 'noopener,noreferrer');
   };
 
-  const openConversation = () => {
-    if (!existingConv) return;
+  // Your 1:1 chat with them, or a new message addressed to them.
+  const message = () => {
+    void startMessageWith({
+      profileUrn: connection.profileUrn,
+      name,
+      pictureUrl: connection.pictureUrl,
+      headline: connection.headline,
+    });
+  };
+  // Message only opens a 1:1. If the only thread you share is a group one,
+  // keep a way into it.
+  const groupOnly = !!existingConv && (existingConv.participantUrns?.length ?? 0) > 1;
+  const openGroup = () => {
     // Lands on the tab it lives in (Archive, Other…), not whichever was open last.
-    void navigateToConversation(existingConv.id);
+    if (existingConv) void navigateToConversation(existingConv.id);
   };
 
   return (
@@ -116,8 +128,19 @@ export function ConnectionDetail() {
 
         <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
           <button
-            onClick={openProfile}
+            onClick={message}
+            title={existingConv && !groupOnly ? `Open your chat with ${firstName} (Enter)` : `Write to ${firstName} (Enter)`}
             className="btn-primary flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+          >
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+            Message
+          </button>
+          <button
+            onClick={openProfile}
+            title="Open their LinkedIn profile in a new tab (Shift+Enter)"
+            className="flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-fg-secondary ring-1 ring-inset ring-edge transition-colors hover:bg-surface-hover hover:text-fg"
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
@@ -137,7 +160,7 @@ export function ConnectionDetail() {
               onClick={() => summarize(connection, existingConv)}
               disabled={summarizing}
               title="Summarize your message history with this person"
-              className="flex items-center gap-1 rounded-md bg-blue-500/10 px-2 py-1 text-[11px] font-medium text-blue-300 ring-1 ring-inset ring-blue-500/25 transition-colors hover:bg-blue-500/20 disabled:opacity-40"
+              className="flex items-center gap-1 rounded-md bg-blue-500/10 px-2 py-1 text-[11px] font-medium text-blue-700 dark:text-blue-300 ring-1 ring-inset ring-blue-500/25 transition-colors hover:bg-blue-500/20 disabled:opacity-40"
             >
               {summarizing ? (
                 <svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -157,21 +180,24 @@ export function ConnectionDetail() {
 
         {existingConv ? (
           <>
-            <button
-              onClick={openConversation}
-              className="mt-1.5 flex items-center gap-1.5 text-sm font-medium text-blue-400 transition-colors hover:text-blue-300"
-            >
-              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              </svg>
-              Open conversation
-              {lastMsgLabel && <span className="font-normal text-fg-faint">· last message {lastMsgLabel}</span>}
-            </button>
+            {groupOnly ? (
+              <p className="mt-1.5 text-sm text-fg-muted">
+                <button
+                  onClick={openGroup}
+                  className="font-medium text-blue-600 transition-colors hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+                >
+                  Open group conversation
+                </button>
+                {lastMsgLabel && <span className="text-fg-faint"> · last message {lastMsgLabel}</span>}
+              </p>
+            ) : (
+              lastMsgLabel && <p className="mt-1.5 text-sm text-fg-muted">Last message {lastMsgLabel}</p>
+            )}
 
             {connection.conversationSummary ? (
               <div className="mt-3">
                 {summaryStale && (
-                  <span className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-300 ring-1 ring-inset ring-amber-500/30">
+                  <span className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-500/30">
                     <svg className="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                       <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
                     </svg>
@@ -195,8 +221,14 @@ export function ConnectionDetail() {
             {convError && <p className="mt-2 text-xs text-red-500">{convError}</p>}
           </>
         ) : (
-          <p className="mt-1.5 text-sm text-fg-faint">
-            You haven’t messaged {firstName} yet.
+          <p className="mt-1.5 text-sm text-fg-muted">
+            You haven’t messaged {firstName} yet ·{' '}
+            <button
+              onClick={message}
+              className="font-medium text-blue-600 transition-colors hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+            >
+              Say hi
+            </button>
           </p>
         )}
       </div>
@@ -211,7 +243,7 @@ export function ConnectionDetail() {
                 onClick={() => refresh(connection)}
                 disabled={refreshing || generating}
                 title="Re-fetch and re-analyze this connection"
-                className="flex items-center gap-1 rounded-md bg-blue-500/10 px-2 py-1 text-[11px] font-medium text-blue-300 ring-1 ring-inset ring-blue-500/25 transition-colors hover:bg-blue-500/20 disabled:opacity-40"
+                className="flex items-center gap-1 rounded-md bg-blue-500/10 px-2 py-1 text-[11px] font-medium text-blue-700 dark:text-blue-300 ring-1 ring-inset ring-blue-500/25 transition-colors hover:bg-blue-500/20 disabled:opacity-40"
               >
                 <svg
                   className={`h-3 w-3 ${refreshing ? 'animate-spin' : ''}`}
@@ -262,7 +294,7 @@ export function ConnectionDetail() {
                   href={connectionProfileUrl(connection.publicId, name)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-blue-400 hover:text-blue-300"
+                  className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"
                 >
                   /in/{connection.publicId}
                 </a>

@@ -37,6 +37,11 @@ vi.mock('@/hooks/useConversationSummary', () => ({
   }),
 }));
 
+// Message hands off to startMessageWith (tested on its own in
+// test/regressions/165-message-a-connection.dom.test.tsx).
+const startMessageSpy = vi.fn();
+vi.mock('@/lib/start-message', () => ({ startMessageWith: (p: unknown) => startMessageSpy(p) }));
+
 import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
 import { ConnectionDetail } from '@/components/connections/ConnectionDetail';
 import { useUIStore } from '@/store/ui-store';
@@ -55,6 +60,7 @@ const conn = {
 };
 
 beforeEach(() => {
+  startMessageSpy.mockReset();
   mockConnections = [];
   mockProfile = null;
   mockConv = null;
@@ -113,18 +119,55 @@ it('says you have not messaged them when there is no conversation', () => {
   render(<ConnectionDetail />);
   expect(screen.getByText(/haven.t messaged Ada yet/i)).toBeInTheDocument();
   expect(screen.queryByText(/Open conversation/i)).not.toBeInTheDocument();
+  // "Say hi" starts a message to them.
+  fireEvent.click(screen.getByRole('button', { name: 'Say hi' }));
+  expect(startMessageSpy).toHaveBeenCalledWith(
+    expect.objectContaining({ profileUrn: 'urn:li:fsd_profile:P1', name: 'Ada Lovelace' }),
+  );
 });
 
-it('offers Open conversation and jumps to the thread when one exists', async () => {
+it('has a Message button first, with the LinkedIn profile next to it', () => {
+  mockConnections = [conn];
+  act(() => useUIStore.setState({ selectedConnectionUrn: 'urn:li:fsd_profile:P1' }));
+  render(<ConnectionDetail />);
+  const message = screen.getByRole('button', { name: 'Message' });
+  const profile = screen.getByRole('button', { name: /Open LinkedIn profile/i });
+  // Message is the main (blue) action and comes first.
+  expect(message.className).toContain('btn-primary');
+  expect(profile.className).not.toContain('btn-primary');
+  expect(message.compareDocumentPosition(profile) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(message);
+  expect(startMessageSpy).toHaveBeenCalledWith({
+    profileUrn: 'urn:li:fsd_profile:P1',
+    name: 'Ada Lovelace',
+    pictureUrl: '',
+    headline: 'Mathematician',
+  });
+});
+
+it('shows when you last talked instead of a separate Open conversation link', () => {
   mockConnections = [conn];
   mockConv = { id: 'conv1', participantUrns: ['urn:li:fsd_profile:P1'], lastActivityAt: Date.now() - 86400000 };
   act(() => useUIStore.setState({ selectedConnectionUrn: 'urn:li:fsd_profile:P1' }));
   render(<ConnectionDetail />);
+  expect(screen.getByText(/Last message 1 day ago/i)).toBeInTheDocument();
+  expect(screen.queryByText(/Open conversation/i)).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Message' }).title).toMatch(/Open your chat with Ada/);
+});
 
-  const open = screen.getByText(/Open conversation/i);
-  expect(open).toBeInTheDocument();
-  fireEvent.click(open);
-  await waitFor(() => expect(useUIStore.getState().selectedConversationId).toBe('conv1'));
+it('keeps a way into a group thread when that is the only one you share', async () => {
+  mockConnections = [conn];
+  mockConv = {
+    id: 'group1',
+    participantUrns: ['urn:li:fsd_profile:P1', 'urn:li:fsd_profile:P2'],
+    lastActivityAt: Date.now() - 86400000,
+  };
+  act(() => useUIStore.setState({ selectedConnectionUrn: 'urn:li:fsd_profile:P1' }));
+  render(<ConnectionDetail />);
+  // Message would start a 1:1, so it says "Write to".
+  expect(screen.getByRole('button', { name: 'Message' }).title).toMatch(/Write to Ada/);
+  fireEvent.click(screen.getByRole('button', { name: 'Open group conversation' }));
+  await waitFor(() => expect(useUIStore.getState().selectedConversationId).toBe('group1'));
   expect(useUIStore.getState().activeSection).toBe('inbox');
 });
 

@@ -221,7 +221,7 @@ function NavItem({
           </span>
           {!collapsed && <span className="min-w-0 flex-1 truncate text-left">{label}</span>}
           {!collapsed && count !== undefined && count > 0 && (
-            <span className={`shrink-0 text-[11px] font-semibold tabular-nums ${active ? 'text-blue-300' : 'text-fg-faint'}`}>
+            <span className={`shrink-0 text-[11px] font-semibold tabular-nums ${active ? 'text-blue-700 dark:text-blue-300' : 'text-fg-faint'}`}>
               {count > 99 ? '99+' : count}
             </span>
           )}

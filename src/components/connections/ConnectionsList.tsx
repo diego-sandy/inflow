@@ -6,6 +6,7 @@ import { useAISession } from '@/hooks/useAISession';
 import { useCategorizeMode } from '@/hooks/useCategorizeMode';
 import { useUIStore, EMPTY_CONNECTION_FILTER, type ConnectionFilter } from '@/store/ui-store';
 import { sendBridgeMessage } from '@/lib/bridge';
+import { startMessageWith } from '@/lib/start-message';
 import { maybeAutoBackup } from '@/lib/backup-service';
 import { connectionsSyncNotice } from '@/lib/connections-settings';
 import { db } from '@/db/database';
@@ -324,10 +325,20 @@ export function ConnectionsList() {
         e.preventDefault();
         setSelected(visible[Math.max(idx - 1, 0)].profileUrn);
       } else if (e.key === 'Enter') {
+        // Enter: message them. Shift+Enter: their LinkedIn profile.
         const c = visible[idx];
         if (c) {
           e.preventDefault();
-          window.open(connectionProfileUrl(c.publicId, c.fullName || 'Unknown'), '_blank', 'noopener,noreferrer');
+          if (e.shiftKey) {
+            window.open(connectionProfileUrl(c.publicId, c.fullName || 'Unknown'), '_blank', 'noopener,noreferrer');
+          } else {
+            void startMessageWith({
+              profileUrn: c.profileUrn,
+              name: c.fullName || 'Unknown',
+              pictureUrl: c.pictureUrl,
+              headline: c.headline,
+            });
+          }
         }
       }
     };
@@ -452,7 +463,7 @@ export function ConnectionsList() {
       {categorizing && (
         <div className="border-b border-edge bg-blue-500/5 px-4 py-2" data-testid="categorize-progress">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="flex items-center gap-1.5 font-medium text-blue-300">
+            <span className="flex items-center gap-1.5 font-medium text-blue-700 dark:text-blue-300">
               <span className="h-3 w-3 animate-spin rounded-full border-2 border-blue-400 border-t-transparent" />
               Scanning connections with AI…
             </span>
@@ -475,7 +486,7 @@ export function ConnectionsList() {
           `Couldn't categorize ${failed} connection${failed === 1 ? '' : 's'}` +
           (aiError ? ` — ${aiError}` : '');
         return (
-          <div className="flex items-start gap-2 border-b border-edge bg-amber-500/10 px-4 py-2 text-[11px] text-amber-300">
+          <div className="flex items-start gap-2 border-b border-edge bg-amber-500/10 px-4 py-2 text-[11px] text-amber-700 dark:text-amber-300">
             <svg className="mt-0.5 h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
               <line x1="12" y1="9" x2="12" y2="13" />
@@ -487,7 +498,7 @@ export function ConnectionsList() {
             </span>
             <button
               onClick={retryCategorize}
-              className="mt-0.5 shrink-0 rounded-md px-2 py-0.5 font-medium text-amber-200 ring-1 ring-inset ring-amber-500/30 transition-colors hover:bg-amber-500/10"
+              className="mt-0.5 shrink-0 rounded-md px-2 py-0.5 font-medium text-amber-800 dark:text-amber-200 ring-1 ring-inset ring-amber-500/30 transition-colors hover:bg-amber-500/10"
             >
               Retry
             </button>
@@ -650,7 +661,7 @@ export function ConnectionsList() {
 
       {/* List */}
       <div className="min-h-0 flex-1 overflow-y-auto py-1">
-        {error && <div className="px-4 py-8 text-center text-sm text-red-400">{error}</div>}
+        {error && <div className="px-4 py-8 text-center text-sm text-red-600 dark:text-red-400">{error}</div>}
 
         {!error && showLoading && (
           <div className="flex flex-col items-center gap-3 px-4 py-12 text-fg-muted">

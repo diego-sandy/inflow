@@ -275,6 +275,17 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
       return () => { cancelled = true; };
     }, [conversationId]);
 
+    // Message on a connection: take the cursor once this thread's box is up.
+    const focusComposeFor = useUIStore((s) => s.focusComposeFor);
+    useEffect(() => {
+      if (focusComposeFor !== conversationId) return;
+      const id = requestAnimationFrame(() => {
+        textareaRef.current?.focus();
+        useUIStore.getState().clearComposeFocus();
+      });
+      return () => cancelAnimationFrame(id);
+    }, [focusComposeFor, conversationId]);
+
     // Auto-focus textarea when reply is selected
     useEffect(() => {
       if (replyingTo && textareaRef.current) {

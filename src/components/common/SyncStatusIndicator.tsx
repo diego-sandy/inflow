@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/db/database';
 import { useBackgroundMessage } from '@/hooks/useBackgroundMessage';
 import { sendBridgeMessage } from '@/lib/bridge';
+import { useUIStore } from '@/store/ui-store';
 
 function subscribeOnline(cb: () => void) {
   window.addEventListener('online', cb);
@@ -26,10 +27,9 @@ interface SyncProgress {
 
 interface SyncStatusIndicatorProps {
   accountName?: string;
-  onOpenDebug?: () => void;
 }
 
-export function SyncStatusIndicator({ accountName, onOpenDebug }: SyncStatusIndicatorProps) {
+export function SyncStatusIndicator({ accountName }: SyncStatusIndicatorProps) {
   const online = useSyncExternalStore(subscribeOnline, getOnline);
   const [sync, setSync] = useState<SyncState>({ state: 'idle' });
   const [progress, setProgress] = useState<SyncProgress | null>(null);
@@ -86,6 +86,9 @@ export function SyncStatusIndicator({ accountName, onOpenDebug }: SyncStatusIndi
     statusText = queuedCount > 0 ? `Offline (${queuedCount} queued)` : 'Offline';
   } else if (!sseConnected) {
     statusText = 'Reconnecting...';
+  } else if (sync.state === 'error') {
+    // It said "Up to date" in red, which read as fine.
+    statusText = 'Sync failed';
   } else if (active) {
     statusText = 'Syncing';
   } else {
@@ -126,21 +129,35 @@ export function SyncStatusIndicator({ accountName, onOpenDebug }: SyncStatusIndi
     </svg>
   );
 
-  const tooltip = accountName ? `Signed in as ${accountName}` : undefined;
+  const signedIn = accountName ? `Signed in as ${accountName}` : undefined;
+  const failed = online && sseConnected && sync.state === 'error';
 
+  // Just a status line. The logs live in Settings › About; the one shortcut
+  // left here is a failed sync, which is exactly when you'd want them.
+  if (failed) {
+    return (
+      <button
+        onClick={() => useUIStore.getState().openLogs()}
+        title={signedIn ? `${signedIn} · Sync failed. Click to see the logs.` : 'Sync failed. Click to see the logs.'}
+        className="flex cursor-pointer items-center gap-1.5 text-xs text-red-600 outline-none hover:underline dark:text-red-400"
+      >
+        {icon}
+        <span>{statusText}</span>
+      </button>
+    );
+  }
   return (
-    <button
-      onClick={onOpenDebug}
-      title={tooltip}
-      className={`flex cursor-pointer items-center gap-1.5 text-xs outline-none ${
-        !online ? 'text-fg-faint hover:text-fg-muted'
-        : !sseConnected ? 'text-yellow-500'
-        : sync.state === 'error' ? 'text-red-400'
-        : 'text-fg-faint hover:text-fg-muted'
+    <span
+      data-testid="sync-status"
+      title={signedIn}
+      className={`flex items-center gap-1.5 text-xs ${
+        !online ? 'text-fg-faint'
+        : !sseConnected ? 'text-yellow-600 dark:text-yellow-500'
+        : 'text-fg-faint'
       }`}
     >
       {icon}
       <span>{statusText}</span>
-    </button>
+    </span>
   );
 }

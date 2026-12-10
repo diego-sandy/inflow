@@ -46,6 +46,7 @@ export function buildCommands(actions: {
   toggleAISuggestions: () => void;
   aiSuggestionsEnabled: boolean;
   reportBug: () => void;
+  viewLogs: () => void;
   joinWhatsApp: () => void;
   checkForUpdate: () => void;
   openConnections: () => void;
@@ -96,6 +97,7 @@ export function buildCommands(actions: {
       shortcut: '',
       action: actions.toggleAISuggestions,
     },
+    { id: 'view-logs', label: 'View logs', shortcut: '⌘.', action: actions.viewLogs },
     { id: 'report-bug', label: 'Report a bug', shortcut: '', action: actions.reportBug },
     { id: 'join-whatsapp', label: 'Join WhatsApp Group', shortcut: '', action: actions.joinWhatsApp },
     {

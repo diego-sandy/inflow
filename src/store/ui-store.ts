@@ -146,6 +146,10 @@ interface UIState {
   /** A thread whose compose box should take the cursor once it mounts
    *  (Message on a connection). ComposeBox clears it. */
   focusComposeFor: string | null;
+  /** The Logs panel (Settings › About › View logs, ⌘K, ⌘., or a sync error). */
+  logsOpen: boolean;
+  openLogs: () => void;
+  closeLogs: () => void;
   requestComposeFocus: (conversationId: string) => void;
   clearComposeFocus: () => void;
   clearConnectIntent: () => void;
@@ -512,6 +516,9 @@ export const useUIStore = create<UIState>((set, get) => ({
   },
   clearConnectIntent: () => set({ connectIntent: false }),
   focusComposeFor: null,
+  logsOpen: false,
+  openLogs: () => set({ logsOpen: true }),
+  closeLogs: () => set({ logsOpen: false }),
   requestComposeFocus: (conversationId) => set({ focusComposeFor: conversationId }),
   clearComposeFocus: () => set({ focusComposeFor: null }),
   newConnectionDrafts: {},

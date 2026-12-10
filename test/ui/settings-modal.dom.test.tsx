@@ -72,6 +72,13 @@ vi.mock('@/lib/ai-settings', () => ({
   ],
 }));
 
+// Settings › About › Logs reads through the shared helper; controllable here.
+let mockLogs: { ts: number; level: 'info' | 'warn' | 'error'; message: string }[] = [];
+vi.mock('@/lib/logs', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/logs')>();
+  return { ...original, fetchAllLogs: vi.fn(async () => mockLogs) };
+});
+
 import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
 import { SettingsModal } from '@/components/settings/SettingsModal';
 import { useUIStore } from '@/store/ui-store';
@@ -243,4 +250,43 @@ it('closes on the close button and via Escape', async () => {
   expect(useUIStore.getState().settingsOpen).toBe(true);
   fireEvent.keyDown(window, { key: 'Escape' });
   await waitFor(() => expect(useUIStore.getState().settingsOpen).toBe(false));
+});
+
+describe('About › Logs', () => {
+  beforeEach(() => {
+    mockLogs = [];
+    act(() => useUIStore.setState({ logsOpen: false }));
+  });
+
+  it('View logs closes Settings and opens the Logs panel', async () => {
+    await openSettings('about');
+    fireEvent.click(screen.getByRole('button', { name: 'View logs' }));
+    expect(useUIStore.getState().settingsOpen).toBe(false);
+    expect(useUIStore.getState().logsOpen).toBe(true);
+  });
+
+  it('Copy logs puts them on the clipboard, one line each', async () => {
+    mockLogs = [
+      { ts: Date.UTC(2026, 0, 1, 9, 30, 0, 5), level: 'info', message: 'Sync started' },
+      { ts: Date.UTC(2026, 0, 1, 9, 30, 1, 0), level: 'error', message: 'Fetch failed' },
+    ];
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await openSettings('about');
+    fireEvent.click(screen.getByRole('button', { name: 'Copy logs' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText).toHaveBeenCalledWith('[09:30:00.005] INFO Sync started\n[09:30:01.000] ERROR Fetch failed');
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    // Settings stays open: copying is all it does.
+    expect(useUIStore.getState().settingsOpen).toBe(true);
+  });
+
+  it('Copy logs says so when there is nothing to copy', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await openSettings('about');
+    fireEvent.click(screen.getByRole('button', { name: 'Copy logs' }));
+    expect(await screen.findByRole('button', { name: 'No logs yet' })).toBeInTheDocument();
+    expect(writeText).not.toHaveBeenCalled();
+  });
 });

@@ -137,6 +137,9 @@ export function CommandPalette({ conversations, composeRef }: CommandPaletteProp
       }
     },
     isDemoActive: isDemoMode(),
+    viewLogs: () => {
+      useUIStore.getState().openLogs();
+    },
     reportBug: async () => {
       let copiedLogs = false;
       try {

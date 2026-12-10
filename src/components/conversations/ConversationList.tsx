@@ -22,7 +22,6 @@ interface ConversationListProps {
   isSearching?: boolean;
   hasMoreSearchResults?: boolean;
   onLoadMoreSearch?: () => void;
-  onOpenDebug?: () => void;
   /** Avatar-rail mode (very narrow window): avatars only, no search/tabs/footer. */
   compact?: boolean;
 }
@@ -36,7 +35,7 @@ interface DraftMeta {
   attachmentCount: number;
 }
 
-export function ConversationList({ conversations, isLoading, isDiscovering, category, isSearching, hasMoreSearchResults, onLoadMoreSearch, onOpenDebug, compact }: ConversationListProps) {
+export function ConversationList({ conversations, isLoading, isDiscovering, category, isSearching, hasMoreSearchResults, onLoadMoreSearch, compact }: ConversationListProps) {
   const selectedConversationId = useUIStore((s) => s.selectedConversationId);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -386,7 +385,7 @@ export function ConversationList({ conversations, isLoading, isDiscovering, cate
           <kbd className="rounded border border-edge bg-surface px-1 py-px font-mono text-[10px]">shift</kbd>
           <kbd className="rounded border border-edge bg-surface px-1 py-px font-mono text-[10px]">?</kbd>
         </button>
-        <SyncStatusIndicator accountName={accountName} onOpenDebug={onOpenDebug} />
+        <SyncStatusIndicator accountName={accountName} />
       </div>}
       {contextMenu && (
         <ConversationContextMenu

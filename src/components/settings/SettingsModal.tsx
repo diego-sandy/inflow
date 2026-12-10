@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useUIStore, type SettingsSection } from '@/store/ui-store';
+import { fetchAllLogs, formatLogs } from '@/lib/logs';
 import {
   DEFAULT_INBOX_LABELS,
   DEFAULT_INBOX_SECTION_LABEL,
@@ -464,6 +465,26 @@ function AboutSettings() {
     }
   };
 
+  const [copied, setCopied] = useState<'idle' | 'copied' | 'empty' | 'failed'>('idle');
+  const viewLogs = () => {
+    useUIStore.getState().closeSettings();
+    useUIStore.getState().openLogs();
+  };
+  const copyLogs = async () => {
+    try {
+      const text = formatLogs(await fetchAllLogs());
+      if (!text) {
+        setCopied('empty');
+      } else {
+        await navigator.clipboard.writeText(text);
+        setCopied('copied');
+      }
+    } catch {
+      setCopied('failed');
+    }
+    setTimeout(() => setCopied('idle'), 2000);
+  };
+
   return (
     <div className="space-y-5">
       <div>
@@ -487,6 +508,27 @@ function AboutSettings() {
         >
           What&rsquo;s new
         </button>
+      </div>
+      <div>
+        <p className="text-sm font-medium text-fg-strong">Logs</p>
+        <p className="mt-0.5 text-xs text-fg-muted">
+          What inflow did recently: syncing, sending, AI. Useful when something goes wrong.
+        </p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button
+            onClick={viewLogs}
+            title="⌘."
+            className="rounded-md bg-surface-input px-3 py-1.5 text-sm font-medium text-fg-secondary ring-1 ring-inset ring-edge transition-colors hover:text-fg-strong"
+          >
+            View logs
+          </button>
+          <button
+            onClick={() => void copyLogs()}
+            className="rounded-md bg-surface-input px-3 py-1.5 text-sm font-medium text-fg-secondary ring-1 ring-inset ring-edge transition-colors hover:text-fg-strong"
+          >
+            {copied === 'copied' ? 'Copied' : copied === 'empty' ? 'No logs yet' : copied === 'failed' ? 'Couldn’t copy' : 'Copy logs'}
+          </button>
+        </div>
       </div>
       <div className="flex flex-col gap-2 border-t border-edge pt-4 text-sm">
         <a

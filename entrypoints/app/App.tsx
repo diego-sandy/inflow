@@ -72,7 +72,7 @@ export function App() {
   useSendObjectUrlReaper();
   const { width: sidebarWidth, isDragging: isDraggingSidebar, onDividerMouseDown, onDividerDoubleClick } = useResizableSidebar();
   const railMode = useCollapsedSidebar();
-  const [debugOpen, setDebugOpen] = useState(false);
+  const logsOpen = useUIStore((s) => s.logsOpen);
   const [dragging, setDragging] = useState(false);
   const dragCounter = useRef(0);
 
@@ -230,22 +230,22 @@ export function App() {
     }
   }, [conversations, selectedConversationId, activeSection]);
 
-  // Debug panel toggle
-  const toggleDebug = useCallback(() => setDebugOpen(prev => !prev), []);
+  // Logs panel: ⌘. (Ctrl+. elsewhere) toggles it, in every build; Esc closes.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (import.meta.env.DEV && e.key === '.' && e.metaKey && !(e.target as HTMLElement).matches('input, textarea, [contenteditable]')) {
+      if (e.key === '.' && (e.metaKey || e.ctrlKey) && !(e.target instanceof Element && e.target.matches('input, textarea, [contenteditable]'))) {
         e.preventDefault();
-        toggleDebug();
+        const store = useUIStore.getState();
+        if (store.logsOpen) store.closeLogs(); else store.openLogs();
       }
-      if (e.key === 'Escape' && debugOpen) {
+      if (e.key === 'Escape' && logsOpen) {
         e.preventDefault();
-        setDebugOpen(false);
+        useUIStore.getState().closeLogs();
       }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [toggleDebug, debugOpen]);
+  }, [logsOpen]);
 
   const selectedConversation = selectedConversationId
     ? conversations.find((c) => c.id === selectedConversationId) || null
@@ -324,7 +324,7 @@ export function App() {
           <>
             {/* Conversation List — collapses to a fixed avatar rail on narrow windows */}
             <div style={{ width: railMode ? RAIL_WIDTH : sidebarWidth }} className="flex h-full shrink-0 flex-col border-r border-edge">
-              <ConversationList conversations={conversations} isLoading={isLoading} isDiscovering={isDiscovering} category={category} isSearching={isSearching} hasMoreSearchResults={hasMore} onLoadMoreSearch={loadMore} onOpenDebug={() => setDebugOpen(true)} compact={railMode} />
+              <ConversationList conversations={conversations} isLoading={isLoading} isDiscovering={isDiscovering} category={category} isSearching={isSearching} hasMoreSearchResults={hasMore} onLoadMoreSearch={loadMore} compact={railMode} />
             </div>
 
             {/* Resize handle: thin visual divider with a wider invisible hit zone.
@@ -388,7 +388,7 @@ export function App() {
       <Toast />
       <IncomingMessageToast />
       <PendingNavigation />
-      <DebugPanel open={debugOpen} onClose={() => setDebugOpen(false)} />
+      <DebugPanel open={logsOpen} onClose={() => useUIStore.getState().closeLogs()} />
     </AuthGate>
   );
 }

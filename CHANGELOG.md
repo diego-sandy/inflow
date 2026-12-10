@@ -72,6 +72,11 @@ All notable changes to inflow are documented here. This project follows
 - **Themes** from the nav rail, and `g` + letter to reach every section.
 
 ### Changed
+- **Logs live in Settings** — Settings › About has **View logs** and **Copy
+  logs**, ⌘K has "View logs", and ⌘. opens them in every build. The "Up to
+  date" line at the bottom of the inbox is just a status again; after a
+  failed sync it says **Sync failed** (it used to say "Up to date" in red),
+  and clicking it opens the logs.
 - **AI models** — Claude Haiku 5.5 / Sonnet 5.5 / Opus 5.5 and Gemini
   3.5 Flash-Lite / 3.8 Flash; a saved older choice moves to its successor.
 - **Composer** — one field with a slim toolbar, round send button and a soft

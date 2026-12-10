@@ -371,6 +371,7 @@ export function DebugPanel({ open, onClose }: { open: boolean; onClose: () => vo
       {/* Header */}
       <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
         <div className="flex items-center gap-3">
+          <h2 className="text-sm font-semibold text-zinc-200">Logs</h2>
           {/* Filter tabs */}
           <div className="flex rounded bg-zinc-800/60">
             <button

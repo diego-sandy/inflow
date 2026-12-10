@@ -280,6 +280,7 @@ describe('AI note', () => {
   const api = (draft: string) => ({
     available: true, hideWhenUnavailable: false, enabled: true, instruction: 'ask to connect', draft,
     status: 'idle' as const, error: null, setEnabled: vi.fn(), setInstruction: vi.fn(), generate: vi.fn(), approve: vi.fn(), discard: vi.fn(),
+    versions: [], versionIndex: -1, instructions: [], regenerate: vi.fn(), showVersion: vi.fn(), edit: vi.fn(),
   });
 
   it('shows the count and sends the request on approval', () => {

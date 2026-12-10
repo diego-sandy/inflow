@@ -45,6 +45,12 @@ function mockAi(over: Partial<AiComposeApi> = {}): AiComposeApi {
     generate: vi.fn(),
     approve: vi.fn(),
     discard: vi.fn(),
+    versions: [],
+    versionIndex: -1,
+    instructions: [],
+    regenerate: vi.fn(),
+    showVersion: vi.fn(),
+    edit: vi.fn(),
     ...over,
   };
 }
@@ -131,4 +137,41 @@ it('ignores a send event addressed to a different conversation', async () => {
   });
   await waitFor(() => Promise.resolve());
   expect(sendMessageMock).not.toHaveBeenCalled();
+});
+
+it('with a draft on screen, the box asks what to change and the button says Revise', async () => {
+  const ai = mockAi({
+    enabled: true,
+    instruction: 'Shorter',
+    draft: 'Thanks Dana, busy until January.',
+    versions: [{ text: 'Thanks Dana, busy until January.', instructions: ['Say I’m busy'], from: null }],
+    versionIndex: 0,
+    instructions: ['Say I’m busy'],
+  });
+  await renderCompose(ai);
+  const box = screen.getByLabelText('Tell the AI what to change in its draft');
+  expect(box).toHaveAttribute('placeholder', 'Tell the AI what to change…');
+  fireEvent.click(screen.getByRole('button', { name: 'Revise the draft' }));
+  expect(ai.generate).toHaveBeenCalled();
+});
+
+it('Edit loads the draft into the reply box, cursor at the end, without sending', async () => {
+  await renderCompose(mockAi());
+  act(() => {
+    document.dispatchEvent(
+      new CustomEvent('inflow:ai-compose-edit', { detail: { conversationId: 'c1', text: 'Thanks Dana, busy until January.' } }),
+    );
+  });
+  const box = screen.getByPlaceholderText('Reply...') as HTMLTextAreaElement;
+  await waitFor(() => expect(box.value).toBe('Thanks Dana, busy until January.'));
+  await waitFor(() => expect(document.activeElement).toBe(box));
+  expect(sendMessageMock).not.toHaveBeenCalled();
+});
+
+it('ignores an Edit meant for another thread', async () => {
+  await renderCompose(mockAi());
+  act(() => {
+    document.dispatchEvent(new CustomEvent('inflow:ai-compose-edit', { detail: { conversationId: 'other', text: 'Not for you' } }));
+  });
+  expect((screen.getByPlaceholderText('Reply...') as HTMLTextAreaElement).value).toBe('');
 });

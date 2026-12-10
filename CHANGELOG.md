@@ -38,6 +38,13 @@ All notable changes to inflow are documented here. This project follows
   messaged them yet" has a **Say hi** link that does the same. In the list,
   Enter messages the selected person and Shift+Enter opens their LinkedIn
   profile; the right-click menu has Message too.
+- **Talk to the AI about its draft** — once the AI has written a draft, the
+  reply box says "Tell the AI what to change…": "shorter", "don't mention the
+  call", "suggest the week of Jan 12". It changes the draft you're looking at
+  instead of starting over. Your instructions show above the draft, and every
+  result is kept (‹ 2 of 3 ›) so you can step back to an earlier one. **Edit**
+  puts the draft in the reply box to change by hand. Works for connection
+  request notes too. Nothing sends until you approve it.
 - **Review queue** — drafts and scheduled messages in a split view: the queue
   on the left, the selected message in full on the right. j/k to move through
   it. Edit in place, schedule, or send; scheduled messages can send

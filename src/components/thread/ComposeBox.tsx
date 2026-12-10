@@ -648,6 +648,21 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
         void handleSend(detail.text);
       }
       document.addEventListener('inflow:ai-compose-send', onAiSend);
+      // AI Compose: Edit puts the draft here to change by hand. It replaces
+      // what's in the box (in AI mode that was the instruction, not a message).
+      function onAiEdit(e: Event) {
+        const detail = (e as CustomEvent).detail as { conversationId?: string; text?: string } | undefined;
+        if (!detail || detail.conversationId !== conversationId || !detail.text) return;
+        setBody(detail.text);
+        persistDraft(conversationId, detail.text, attachments, true);
+        requestAnimationFrame(() => {
+          const ta = textareaRef.current;
+          if (!ta) return;
+          ta.focus();
+          ta.setSelectionRange(detail.text!.length, detail.text!.length);
+        });
+      }
+      document.addEventListener('inflow:ai-compose-edit', onAiEdit);
       function onSendAndArchive() {
         if (aiModeRef.current) return;
         // A request has nothing to archive: ⌘↵ just sends it.
@@ -687,6 +702,7 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
       document.addEventListener('inflow:send-and-archive', onSendAndArchive);
       return () => {
         document.removeEventListener('inflow:ai-compose-send', onAiSend);
+        document.removeEventListener('inflow:ai-compose-edit', onAiEdit);
         document.removeEventListener('inflow:send', onSend);
         document.removeEventListener('inflow:send-and-archive', onSendAndArchive);
       };
@@ -699,6 +715,8 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
     // bail so a stray Enter never sends a leftover message while instructing.
     inMailRef.current = { to: inMailTo, subject };
     const aiMode = !!ai?.enabled;
+    // A draft on screen: what's typed next changes it rather than starting over.
+    const hasAiDraft = aiMode && (ai?.versions.length ?? 0) > 0;
     const displayValue = aiMode ? (ai?.instruction ?? '') : body;
     aiModeRef.current = aiMode;
 
@@ -959,12 +977,14 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
               onBlur={() => { setComposeActive(false); setEmojiQuery(null); }}
               placeholder={
                 aiMode
-                  ? connectOn ? 'Describe the note the AI should write…' : 'Describe the message the AI should write…'
+                  ? hasAiDraft ? 'Tell the AI what to change…'
+                  : connectOn ? 'Describe the note the AI should write…' : 'Describe the message the AI should write…'
                   : connectOn ? 'Add a note (optional)…' : 'Reply...'
               }
               aria-label={
                 aiMode
-                  ? connectOn ? 'Describe the note for the AI to write' : 'Describe the message for the AI to write'
+                  ? hasAiDraft ? 'Tell the AI what to change in its draft'
+                  : connectOn ? 'Describe the note for the AI to write' : 'Describe the message for the AI to write'
                   : connectOn ? 'Connection request note' : undefined
               }
               rows={1}
@@ -1278,12 +1298,12 @@ export const ComposeBox = forwardRef<HTMLTextAreaElement, ComposeBoxProps>(
                 type="button"
                 onClick={() => void ai?.generate()}
                 disabled={!(ai?.instruction ?? '').trim() || ai?.status === 'generating'}
-                aria-label="Generate a draft"
-                title="Generate a draft from your instruction"
+                aria-label={hasAiDraft ? 'Revise the draft' : 'Generate a draft'}
+                title={hasAiDraft ? 'Change the draft as you describe' : 'Generate a draft from your instruction'}
                 className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-blue-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <SparkleIcon className="h-4 w-4" />
-                {ai?.status === 'generating' ? 'Writing…' : 'Generate'}
+                {ai?.status === 'generating' ? 'Writing…' : hasAiDraft ? 'Revise' : 'Generate'}
               </button>
             ) : connectOn ? (
               <button
